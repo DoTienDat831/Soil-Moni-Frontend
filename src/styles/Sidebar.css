@@ -161,6 +161,7 @@
   font-size: 9px;
   color: #85958d;
 }
+.sidebar-user .sidebar-plan-label { display:inline-flex; width:max-content; margin-top:5px; padding:3px 7px; border-radius:10px; color:#43805a; background:#edf6ef; font-size:8px; font-weight:700; }
 
 .sidebar::-webkit-scrollbar {
   width: 7px;

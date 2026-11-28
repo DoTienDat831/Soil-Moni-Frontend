@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { apiRequest } from "../services/api";
-import { saveAuth } from "../services/auth";
+import { login, registerAccount } from "../services/auth";
 
 const emptyForm = { username: "", fullName: "", email: "", password: "", confirmPassword: "" };
 
@@ -33,23 +32,21 @@ export default function useAuthForm() {
     setBusy(true);
     try {
       if (registering) {
-        await apiRequest("/auth/register", {
-          method: "POST",
-          body: { username: form.username.trim(), email: form.email.trim(), password: form.password, fullName: form.fullName.trim() },
+        await registerAccount({
+          username: form.username.trim(),
+          fullName: form.fullName.trim(),
+          email: form.email.trim(),
+          password: form.password,
         });
         setRegistering(false);
         setForm((current) => ({ ...current, password: "", confirmPassword: "" }));
-        setMessage("Tạo tài khoản thành công. Hãy đăng nhập.");
+        setMessage("Tạo tài khoản thành công. Hãy đăng nhập để tiếp tục.");
       } else {
-        const auth = await apiRequest("/auth/login", {
-          method: "POST",
-          body: { email: form.email.trim(), password: form.password },
-        });
-        saveAuth(auth.accessToken, auth.user);
+        await login({ email: form.email.trim(), password: form.password });
         navigate("/overview", { replace: true });
       }
     } catch (error) {
-      setMessage(error.message || "Không thể kết nối máy chủ.");
+      setMessage(error.message || "Không thể hoàn tất thao tác.");
     } finally {
       setBusy(false);
     }

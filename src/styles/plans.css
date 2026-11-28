@@ -1,0 +1,28 @@
+.plans-notice { display:flex; align-items:center; gap:8px; margin:14px 0 -3px; color:#3f8057; font-size:10px; }
+.plans-current-plan { display:flex; align-items:center; gap:10px; margin-top:15px; padding:11px 14px; border:1px solid #dce9de; border-radius:10px; background:#f5f9f5; }
+.plans-current-plan span { color:#85968a; font-size:8px; font-weight:700; letter-spacing:.8px; }
+.plans-current-plan strong { color:#3e7d53; font-size:11px; }
+.plans-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:stretch; gap:12px; margin-top:20px; }
+.plan-card { display:flex; flex-direction:column; min-width:0; padding:19px; border:1px solid #e2ebe3; }
+.plan-card-featured { border-color:#81aa8a; box-shadow:0 8px 22px #2e73400d; }
+.plan-card-selected { outline:2px solid #75a883; outline-offset:1px; }
+.plan-card-topline { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.plan-icon { display:grid; place-items:center; width:37px; height:37px; border-radius:11px; color:#4d865e; background:#edf5ef; }
+.plan-highlight { padding:6px 8px; border-radius:20px; color:#62806b; background:#f1f6f1; font-size:8px; font-weight:650; }
+.plan-card h3 { margin:17px 0 5px; color:#2e4c3b; font-size:19px; font-weight:650; letter-spacing:-.4px; }
+.plan-description { min-height:32px; margin:0; color:#839187; font-size:10px; line-height:1.55; }
+.plan-price { display:grid; gap:4px; margin-top:19px; }
+.plan-price strong { color:#29473a; font-size:17px; font-weight:650; }
+.plan-price span { color:#8a998f; font-size:9px; }
+.plan-divider { height:1px; margin:17px 0 13px; background:#edf1ed; }
+.plan-includes { color:#7f9085; font-size:9px; font-weight:650; }
+.plan-card ul { display:grid; gap:12px; margin:13px 0 20px; padding:0; list-style:none; }
+.plan-card li { display:flex; align-items:flex-start; gap:8px; color:#5d7464; font-size:9px; line-height:1.45; }
+.plan-card li svg { flex:0 0 auto; color:#529165; }
+.plan-button { min-height:37px; width:100%; margin-top:auto; border:1px solid #dce8de; border-radius:9px; color:#456c51; background:#fff; font-size:10px; font-weight:650; }
+.plan-button:hover { background:#f4f8f4; }
+.plan-button-selected { border-color:#347c50; color:#fff; background:#347c50; }
+.plan-button-selected:hover { background:#286640; }
+.plans-demo-note { margin:14px 2px 0; color:#91a096; font-size:9px; line-height:1.5; }
+@media (max-width:1150px) { .plans-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:620px) { .plans-grid { grid-template-columns:1fr; } .plan-card { padding:17px; } }

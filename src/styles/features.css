@@ -17,6 +17,8 @@
 .projects-title { display:flex; justify-content:space-between; align-items:center; margin-bottom:30px; }
 .projects-title h1 { margin:8px 0; font-size:32px; }
 .projects-title p,.garden-form p { color:#82938a; font-size:13px; }
+.garden-plan-usage { margin:-18px 0 18px; color:#718579; font-size:11px; }
+.projects-add:disabled { opacity:.55; cursor:not-allowed; }
 .projects-add { width:auto; padding:0 18px; display:flex; gap:8px; align-items:center; }
 .project-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:18px; }
 .project-card { min-height:220px; padding:22px; display:flex; flex-direction:column; align-items:flex-start; gap:11px; border:1px solid #e4ece5; border-radius:16px; background:white; text-align:left; cursor:pointer; }
@@ -240,8 +242,90 @@
 .soil-metric-card > p { margin: 0; color: #9aa79f; font-size: 8px; }
 .reading-footnote { display: flex; align-items: center; gap: 7px; margin: 14px 0 0; color: #8b9b92; font-size: 9px; }
 .reading-footnote svg { color: #87a18e; flex: 0 0 auto; }
+.garden-plot-info { margin-top:18px; padding:17px 18px; border:1px solid #e5ece5; border-radius:12px; background:linear-gradient(135deg,#fff,#f9fbf8); }
+.garden-plot-info-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-bottom:12px; border-bottom:1px solid #edf1ed; }
+.garden-plot-info-heading h4 { margin:5px 0 0; color:#29473a; font-size:14px; font-weight:650; }
+.garden-plot-info-id { padding:5px 8px; border-radius:7px; color:#6d8575; background:#eef5ef; font-size:9px; font-weight:650; }
+.garden-plot-info-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-top:13px; }
+.garden-plot-info-item { display:grid; gap:7px; min-width:0; padding:11px 12px; border:1px solid #edf1ed; border-radius:9px; background:#fff; }
+.garden-plot-info-item>span { display:flex; align-items:center; gap:7px; color:#82938a; font-size:9px; }
+.garden-plot-info-item>span svg { color:#548665; }
+.garden-plot-info-item>strong { overflow-wrap:anywhere; color:#405c4b; font-size:11px; font-weight:650; }
+.garden-plot-info-item>small { overflow-wrap:anywhere; color:#87968c; font-size:9px; }
+.garden-device-actions { display:flex; align-items:center; gap:8px; }
+.garden-device-select-label { color:#718579; font-size:10px; font-weight:650; white-space:nowrap; }
+.garden-device-select { min-width:170px; max-width:260px; height:34px; padding:0 28px 0 10px; border:1px solid #dce8dd; border-radius:8px; outline-color:#87b49a; color:#405c4b; background:#fff; font-size:10px; }
+.garden-device-select:disabled { color:#9aa79f; background:#f7f9f7; }
+.garden-device-manage-link { color:#578365; font-size:9px; font-weight:650; text-decoration:none; white-space:nowrap; }
+.garden-device-manage-link:hover { text-decoration:underline; }
+.garden-device-link-button { padding:7px 10px; border:1px solid #dce9dd; border-radius:8px; color:#39744e; background:#f7fbf7; font-size:10px; font-weight:650; cursor:pointer; }
+.garden-device-link-button:hover:not(:disabled) { border-color:#a8cbb0; background:#eef7ef; }
+.garden-device-link-button:disabled { opacity:.5; cursor:not-allowed; }
+.device-dialog-backdrop { z-index:60; }
+.device-assignment-dialog { max-height:min(90vh,720px); overflow:auto; }
+.device-dialog-icon { display:grid; place-items:center; width:38px; height:38px; margin-bottom:12px; border-radius:12px; color:#39744e; background:#edf6ee; }
+.device-assignment-dialog h2 { color:#29473a; }
+.device-assignment-dialog p { line-height:1.55; }
+.device-assignment-dialog p strong { color:#405c4b; }
+.device-assignment-dialog label { margin-top:19px; }
+.device-code-row { display:flex; gap:8px; margin-top:7px; }
+.device-code-row input { flex:1; min-width:0; }
+.device-scan-button { display:flex; align-items:center; justify-content:center; gap:6px; padding:0 11px; border:1px solid #dce8dd; border-radius:8px; color:#39744e; background:#f8fbf8; font-size:11px; font-weight:650; cursor:pointer; }
+.device-qr-video { display:block; width:100%; max-height:260px; margin:14px 0 8px; border-radius:10px; background:#17251d; object-fit:cover; }
+.device-dialog-hint { margin:9px 0; padding:9px 10px; border-radius:8px; color:#62776a; background:#f3f7f3; font-size:11px; }
+.device-dialog-footnote { display:flex; align-items:flex-start; gap:7px; margin:14px 0 0; color:#82938a; font-size:10px!important; }
+.device-dialog-footnote svg { flex:none; margin-top:1px; }
+.device-dialog-actions { display:flex; justify-content:flex-end; gap:9px; margin-top:19px; }
+.device-dialog-actions .login-submit { margin-top:0; }
+@media (max-width:560px) { .garden-device-actions { align-items:flex-end; flex-direction:column-reverse; }.device-assignment-dialog { padding:24px 18px; }.device-code-row { flex-direction:column; }.device-scan-button { min-height:39px; } }
 @media (max-width: 1000px) { .garden-page-panel .garden-content { grid-template-columns: 1fr; }.garden-page-panel .garden-scene { min-height: 360px; }.garden-page-panel .garden-ground { --plot-w: clamp(75px, 12vw, 120px); --plot-h: clamp(52px, 8vw, 78px); }.garden-reading-details { display: block; }.soil-metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 560px) { .garden-page-panel .garden-content { gap: 15px; }.garden-page-panel .garden-scene { min-height: 245px; }.garden-page-panel .garden-ground { --plot-w: clamp(52px, 15vw, 75px); --plot-h: clamp(38px, 11vw, 56px); }.soil-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }.soil-metric-card { padding: 9px; }.soil-metric-card > div { font-size: 8px; }.soil-metric-card > strong { font-size: 22px; } }
+@media (max-width: 560px) { .garden-page-panel .garden-content { gap: 15px; }.garden-page-panel .garden-scene { min-height: 245px; }.garden-page-panel .garden-ground { --plot-w: clamp(52px, 15vw, 75px); --plot-h: clamp(38px, 11vw, 56px); }.soil-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }.soil-metric-card { padding: 9px; }.soil-metric-card > div { font-size: 8px; }.soil-metric-card > strong { font-size: 22px; }.garden-plot-info { padding:14px 12px; }.garden-plot-info-grid { grid-template-columns:1fr; gap:8px; } }
+
+/* Connected IoT device management */
+.sensor-connect-layout { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(260px,.8fr); gap:16px; margin-bottom:18px; }
+.sensor-connect-card,.sensor-connect-help,.connected-devices-panel { padding:22px; border:1px solid #e5ece5; border-radius:15px; background:#fff; }
+.sensor-page-heading { display:flex; align-items:center; gap:12px; }
+.sensor-connect-icon { display:grid; place-items:center; width:42px; height:42px; border-radius:12px; color:#47845a; background:#edf6ee; }
+.sensor-page-heading h3,.connected-devices-heading h3,.sensor-connect-help h3 { margin:5px 0 0; color:#29473a; font-size:17px; }
+.sensor-connect-copy,.sensor-connect-help>p { margin:14px 0; color:#82938a; font-size:11px; line-height:1.6; }
+.sensor-device-code-label { display:block; margin:15px 0 7px; color:#526c5d; font-size:10px; font-weight:650; }
+.sensor-connect-controls { display:flex; gap:8px; }
+.sensor-connect-controls input { flex:1; min-width:0; height:40px; padding:0 12px; border:1px solid #dfe9e1; border-radius:8px; outline-color:#87b49a; color:#405c4b; font-size:11px; }
+.sensor-connect-submit { display:flex; align-items:center; justify-content:center; gap:8px; width:auto; min-width:160px; margin-top:16px!important; padding:0 15px; }
+.sensor-connect-success { display:flex; align-items:center; gap:7px; margin:10px 0 0; color:#47845a; font-size:10px; }
+.sensor-connect-help { background:linear-gradient(145deg,#fff,#f8fbf8); }
+.sensor-connect-help h3 { margin-top:8px; }
+.sensor-help-step { display:flex; align-items:center; gap:11px; padding:11px 0; border-top:1px solid #edf2ed; }
+.sensor-help-step>b { display:grid; place-items:center; width:28px; height:28px; flex:none; border-radius:8px; color:#548665; background:#edf5ef; font-size:9px; }
+.sensor-help-step span { display:grid; gap:3px; }
+.sensor-help-step strong { color:#405c4b; font-size:10px; }
+.sensor-help-step small { color:#87968c; font-size:9px; }
+.connected-devices-panel { margin-bottom:18px; }
+.connected-devices-heading { display:flex; align-items:center; justify-content:space-between; gap:14px; padding-bottom:16px; border-bottom:1px solid #edf2ed; }
+.connected-devices-heading h3 { margin-top:7px; }
+.connected-devices-heading p { margin:5px 0 0; color:#87968c; font-size:10px; }
+.sensor-refresh-button { display:flex; align-items:center; gap:7px; padding:8px 11px; border:1px solid #e1e9e2; border-radius:8px; color:#5c7665; background:#fff; font-size:10px; cursor:pointer; }
+.sensor-refresh-button:disabled { opacity:.55; cursor:wait; }
+.sensor-device-state { padding:24px 0; color:#87968c; font-size:11px; text-align:center; }
+.sensor-device-empty { display:grid; justify-items:center; gap:7px; padding:30px 12px 23px; text-align:center; }
+.sensor-device-empty>span { display:grid; place-items:center; width:42px; height:42px; border-radius:13px; color:#789380; background:#f1f6f1; }
+.sensor-device-empty strong { color:#526c5d; font-size:12px; }
+.sensor-device-empty p { margin:0; color:#87968c; font-size:10px; }
+.connected-device-list { display:grid; }
+.connected-device-row { display:flex; align-items:center; gap:12px; min-height:70px; border-bottom:1px solid #edf2ed; }
+.connected-device-row:last-child { border-bottom:0; }
+.connected-device-icon { display:grid; place-items:center; width:36px; height:36px; flex:none; border-radius:11px; color:#548665; background:#edf5ef; }
+.connected-device-main { display:grid; gap:5px; min-width:0; flex:1; }
+.connected-device-main strong { overflow:hidden; color:#405c4b; font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
+.connected-device-main span { overflow:hidden; color:#87968c; font-size:9px; text-overflow:ellipsis; white-space:nowrap; }
+.connected-device-status { display:inline-flex; align-items:center; gap:6px; min-width:63px; color:#7c8d82; font-size:9px; }
+.connected-device-status i { width:6px; height:6px; border-radius:50%; background:#b4bdb6; }
+.connected-device-status.is-online i { background:#55a06a; box-shadow:0 0 0 3px #e9f5eb; }
+.connected-device-status.is-connected i { background:#7a9a83; }
+.connected-device-status.is-offline i { background:#c0a05d; }
+.connected-device-plot { min-width:100px; color:#83938a; font-size:9px; text-align:right; }
+@media (max-width:900px) { .sensor-connect-layout { grid-template-columns:1fr; } }
+@media (max-width:560px) { .sensor-connect-card,.sensor-connect-help,.connected-devices-panel { padding:16px 13px; }.sensor-connect-controls { flex-direction:column; }.sensor-connect-controls .device-scan-button { min-height:38px; }.connected-devices-heading { align-items:flex-start; }.connected-device-row { flex-wrap:wrap; gap:9px; padding:12px 0; }.connected-device-main { min-width:calc(100% - 54px); }.connected-device-status { margin-left:45px; }.connected-device-plot { margin-left:auto; }.garden-device-actions { align-items:stretch; flex-direction:column; }.garden-device-select { max-width:none; width:100%; } }
 
 /* Overview environmental summary and health by garden plot */
 .weather-pending { color: #8c866f; background: #f5f3ec; }
@@ -275,6 +359,8 @@
 .garden-danger-zone { display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:22px;border-top:1px solid var(--line); }
 .garden-delete-button { display:inline-flex;align-items:center;gap:7px;padding:10px 14px;border:1px solid #efc9c5;border-radius:9px;background:#fff8f7;color:#ad3f36;font-size:11px;font-weight:600;white-space:nowrap; }
 .garden-delete-button:hover { background:#ffefed;border-color:#e9aaa4; }
+.garden-delete-button:disabled { opacity:.6;cursor:wait; }
+.garden-api-error { padding:10px 12px;border:1px solid #efc9c5;border-radius:9px;background:#fff6f5;color:#a53e36;font-size:11px; }
 .account-menu-wrap { position:relative; }
 .account-avatar-button { padding:0;border:0;border-radius:50%;background:transparent;display:flex; }
 .account-avatar-button:focus-visible { outline:2px solid #70a982;outline-offset:3px; }

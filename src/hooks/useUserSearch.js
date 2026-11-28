@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { apiRequest } from "../services/api";
+
+const demoUsers = [
+  { id: "u1", username: "alexlee", fullName: "Alex Lee", email: "alex@example.com" },
+  { id: "u2", username: "minhnguyen", fullName: "Minh Nguyen", email: "minh@example.com" },
+  { id: "u3", username: "samrivera", fullName: "Sam Rivera", email: "sam@example.com" },
+];
 
 export default function useUserSearch() {
   const [query, setQuery] = useState("");
@@ -8,23 +13,14 @@ export default function useUserSearch() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
+    const timer = setTimeout(() => {
       setLoading(true);
       setError("");
-      try {
-        setUsers(await apiRequest(`/users/search?q=${encodeURIComponent(query)}`, { signal: controller.signal }));
-      } catch (requestError) {
-        if (requestError.name !== "AbortError") setError(requestError.message);
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
+      const value = query.trim().toLowerCase();
+      setUsers(value ? demoUsers.filter((user) => `${user.username} ${user.fullName}`.toLowerCase().includes(value)) : []);
+      setLoading(false);
     }, 250);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
+    return () => clearTimeout(timer);
   }, [query]);
 
   return { query, setQuery, users, loading, error };

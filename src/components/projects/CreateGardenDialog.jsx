@@ -4,7 +4,7 @@ import Icon from "../Icon";
 const plants = ["Tomato", "Lettuce", "Carrot", "Herbs", "Pepper", "Beans", "Strawberry", "Other"];
 const soils = ["Loamy", "Sandy", "Clay", "Silty", "Peaty", "Chalky", "Potting mix"];
 
-export default function CreateGardenDialog({ form, onChange, onSubmit, onClose }) {
+export default function CreateGardenDialog({ form, onChange, onSubmit, onClose, error, saving, onClearError }) {
   const [step, setStep] = useState(1);
   const [rows, setRows] = useState(1);
   const [columns, setColumns] = useState(Number(form.slots) || 1);
@@ -79,7 +79,8 @@ export default function CreateGardenDialog({ form, onChange, onSubmit, onClose }
               </fieldset>;
             })}
           </div>
-          <div className="garden-setup-actions"><button type="button" className="garden-back-button" onClick={() => setStep(1)}>Back</button><button className="login-submit" type="submit">Create garden</button></div>
+          {error && <p className="garden-api-error" role="alert">{error}</p>}
+          <div className="garden-setup-actions"><button type="button" className="garden-back-button" onClick={() => { onClearError?.(); setStep(1); }}>Back</button><button className="login-submit" type="submit" disabled={saving}>{saving ? "Creating…" : "Create garden"}</button></div>
         </>}
       </form>
     </div>

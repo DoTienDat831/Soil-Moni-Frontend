@@ -1,19 +1,34 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import Icon from "../components/Icon";
 import { Intro, PageFooter } from "../components/Shared";
 import { gardenMetrics } from "../data/gardenMap";
 import useGardenMap from "../hooks/useGardenMap";
+import { assignDeviceToPlot, getConnectedDevices, unassignDeviceFromPlot } from "../services/devices";
 
 export default function GardenMap() {
-  const { garden, plots, selected, setSelected } = useGardenMap();
+  const { garden, plots, selected, setSelected, updatePlot } = useGardenMap();
   const columns = garden?.columns || Math.max(1, ...plots.map((plot) => (plot.columnIndex ?? 0) + 1));
   const rows = garden?.rows || Math.max(1, ...plots.map((plot) => (plot.rowIndex ?? 0) + 1));
   const [spaceDown, setSpaceDown] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [deviceSaving, setDeviceSaving] = useState(false);
+  const [connectedDevices, setConnectedDevices] = useState([]);
+  const [devicesLoading, setDevicesLoading] = useState(true);
+  const [deviceError, setDeviceError] = useState("");
   const spaceRef = useRef(false);
   const dragRef = useRef(null);
   const didDragRef = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    getConnectedDevices()
+      .then((devices) => { if (active) setConnectedDevices(devices); })
+      .catch((error) => { if (active) setDeviceError(error.message || "Could not load connected devices."); })
+      .finally(() => { if (active) setDevicesLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     const keyDown = (event) => {
@@ -58,6 +73,37 @@ export default function GardenMap() {
     setDragging(false);
   }
 
+  async function changeAssignedDevice(event) {
+    const deviceId = event.target.value;
+    const previousDeviceId = selected.deviceId || selected.device?.deviceId || selected.device?.id;
+    setDeviceSaving(true);
+    setDeviceError("");
+    try {
+      if (!deviceId) {
+        if (previousDeviceId) await unassignDeviceFromPlot(selected.id, previousDeviceId);
+        updatePlot(selected.id, { device: null, deviceId: null, deviceCode: null, deviceName: null, deviceStatus: null });
+        return;
+      }
+      const connectedDevice = connectedDevices.find((item) => String(item.deviceId || item.id) === deviceId);
+      const result = await assignDeviceToPlot(selected.id, deviceId);
+      const device = result?.device || result || connectedDevice;
+      updatePlot(selected.id, {
+        device,
+        deviceId: device?.deviceId || device?.id || deviceId,
+        deviceCode: device?.deviceCode || connectedDevice?.deviceCode || connectedDevice?.code,
+        deviceName: device?.name || device?.deviceName || connectedDevice?.name || connectedDevice?.deviceCode || deviceId,
+        deviceStatus: device?.status || connectedDevice?.status || null,
+      });
+    } catch (error) {
+      setDeviceError(error.message || "Could not assign the device to this plot.");
+    } finally {
+      setDeviceSaving(false);
+    }
+  }
+
+  const selectedDeviceId = selected.deviceId || selected.device?.deviceId || selected.device?.id || "";
+  const currentDeviceInList = connectedDevices.some((device) => String(device.deviceId || device.id) === String(selectedDeviceId));
+
   return (
     <>
       <Intro title={garden?.name || "Your garden, bed by bed."} subtitle={`${garden?.area ? `${garden.area} m² · ` : ""}${garden?.plantCount ?? plots.length} plants · Select a bed to see its soil readings.`} right="Waiting for sensor data" />
@@ -89,7 +135,7 @@ export default function GardenMap() {
                   onClick={() => { if (didDragRef.current) { didDragRef.current = false; return; } setSelected(plot); }}
                 >
                   <span className="plot-face plot-face-top">
-                    <span className="plot-number">{plot.id}</span>
+                  <span className="plot-number">{plot.displayId || plot.id}</span>
                     <span className="plot-sprout"><Icon name="sprout" size={21} /></span>
                     <span className="plot-score">0</span>
                   </span>
@@ -102,7 +148,7 @@ export default function GardenMap() {
           </div>
           <div className="garden-details garden-reading-details">
             <div className="selected-bed-heading">
-              <div><span>SELECTED SLOT {selected.id}</span><h4>{selected.name}</h4><p>{selected.crop} · {selected.soilType || "Soil not set"}</p></div>
+              <div><span>SELECTED SLOT {selected.displayId || selected.id}</span><h4>{selected.name}</h4><p>{selected.crop} · {selected.soilType || "Soil not set"}</p></div>
               <span className="selected-bed-mark"><Icon name="sprout" size={19} /></span>
             </div>
             <div className="reading-status"><i /> Awaiting connection · Showing default values</div>
@@ -118,6 +164,41 @@ export default function GardenMap() {
             <p className="reading-footnote"><Icon name="info" size={14} /> Values will appear here when a sensor is connected.</p>
           </div>
         </div>
+        <section className="garden-plot-info" aria-live="polite" aria-label="Selected plot information">
+          <div className="garden-plot-info-heading">
+            <div><span className="garden-eyebrow"><Icon name="grid" size={14} /> SELECTED PLOT</span><h4>{selected.name}</h4></div>
+            <div className="garden-device-actions">
+              <label className="garden-device-select-label" htmlFor="plot-device-select">Device</label>
+              <select
+                id="plot-device-select"
+                className="garden-device-select"
+                value={selectedDeviceId}
+                onChange={changeAssignedDevice}
+                disabled={devicesLoading || deviceSaving || !garden?.id || !/^[\da-f-]{36}$/i.test(selected.id)}
+                aria-label={`Assign a connected device to ${selected.name}`}
+              >
+                <option value="">{devicesLoading ? "Loading devices…" : "No device assigned"}</option>
+                {selectedDeviceId && !currentDeviceInList && <option value={selectedDeviceId}>{selected.deviceName || selected.device?.name || selected.deviceCode || selectedDeviceId}</option>}
+                {connectedDevices.map((device, index) => {
+                  const id = device.deviceId || device.id;
+                  if (!id) return null;
+                  const assignedPlotId = device.plotId || device.assignedPlotId || device.plot?.plotId;
+                  const assignedElsewhere = assignedPlotId && String(assignedPlotId) !== String(selected.id);
+                  const assignedPlotName = device.plotName || device.plot?.name;
+                  return <option value={id} key={id} disabled={Boolean(assignedElsewhere)}>{device.name || device.deviceName || device.deviceCode || device.code || `Device ${index + 1}`} · {device.deviceCode || device.code || id}{assignedElsewhere ? ` (assigned to ${assignedPlotName || "another plot"})` : ""}</option>;
+                })}
+              </select>
+              <Link className="garden-device-manage-link" to="/sensors">Manage devices</Link>
+              <span className="garden-plot-info-id">Plot {selected.displayId || selected.id}</span>
+            </div>
+          </div>
+          <div className="garden-plot-info-grid">
+            <article className="garden-plot-info-item"><span><Icon name="sprout" size={16} />Plant name</span><strong>{selected.cropName || selected.crop || "Not specified"}</strong></article>
+            <article className="garden-plot-info-item"><span><Icon name="radio" size={16} />Device name</span><strong>{selected.deviceName || selected.device?.name || "No device assigned"}</strong>{selected.deviceId && <small>{selected.deviceCode || selected.device?.deviceCode || ""}{selected.deviceStatus && ` · ${selected.deviceStatus === "ACTIVE" ? "Active" : selected.deviceStatus === "ERROR" ? "Error" : "Not active"}`}</small>}</article>
+            <article className="garden-plot-info-item"><span><Icon name="leaf" size={16} />Soil type</span><strong>{selected.soilType || "Not specified"}</strong></article>
+          </div>
+          {deviceError && <p className="garden-api-error" role="alert">{deviceError}</p>}
+        </section>
       </section>
       <PageFooter />
     </>

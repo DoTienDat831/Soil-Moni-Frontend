@@ -1,0 +1,118 @@
+.soil-health-page { --health-ink:#29473a; --health-muted:#84938a; }
+.sqi-page-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; margin:25px 0 16px; }
+.sqi-page-heading h2 { margin:6px 0 5px; color:var(--health-ink); font-size:22px; font-weight:620; letter-spacing:-.6px; }
+.sqi-page-heading p { margin:0; color:var(--health-muted); font-size:10px; }
+.sqi-eyebrow { color:#91a096; font-size:8px; font-weight:750; letter-spacing:1px; }
+.sqi-back-link { display:inline-flex; align-items:center; gap:7px; padding:9px 11px; border:1px solid #dfe9e1; border-radius:9px; color:#4d705b; background:#fff; font-size:9px; font-weight:600; text-decoration:none; white-space:nowrap; }
+.sqi-back-link:hover { background:#f3f8f3; border-color:#cbdccf; }
+.sqi-overview-grid,.sqi-content-grid { display:grid; grid-template-columns:1.1fr .9fr; gap:14px; }
+.sqi-content-grid { grid-template-columns:1.12fr .88fr; margin-top:14px; align-items:stretch; }
+.sqi-score-panel,.sqi-method-panel,.sqi-indicators-panel,.sqi-history-panel,.sqi-treatment-panel { min-width:0; padding:18px 19px; }
+.sqi-panel-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.sqi-panel-heading h3 { margin:5px 0 0; color:var(--health-ink); font-size:13px; font-weight:620; letter-spacing:-.2px; }
+.sqi-demo-tag { padding:5px 7px; border:1px solid #e7eee6; border-radius:6px; color:#85948a; background:#f8faf7; font-size:7px; font-weight:700; letter-spacing:.5px; }
+.sqi-score-content { display:flex; align-items:center; gap:22px; margin:17px 0 16px; }
+.sqi-score-ring { position:relative; flex:0 0 auto; display:grid; place-items:center; border-radius:50%; background:conic-gradient(#4c9365 var(--sqi-score),#edf1eb var(--sqi-score) 360deg); }
+.sqi-ring-large { width:128px; height:128px; }
+.sqi-score-ring::before { position:absolute; content:""; inset:10px; border-radius:inherit; background:#fff; }
+.sqi-score-ring>div { position:relative; display:flex; align-items:baseline; }
+.sqi-score-ring strong { color:#29473a; font-size:37px; font-weight:560; letter-spacing:-1.8px; }
+.sqi-score-ring span { margin-left:3px; color:#98a49c; font-size:10px; }
+.sqi-score-description { min-width:0; }
+.sqi-classification { display:inline-flex; align-items:center; gap:7px; padding:6px 9px; border-radius:18px; color:#3e8057; background:#edf6ef; font-size:8px; font-weight:650; }
+.sqi-classification i { width:5px; height:5px; border-radius:50%; background:#4b9a65; }
+.sqi-score-description h4 { margin:10px 0 5px; color:#3a5646; font-size:11px; font-weight:650; }
+.sqi-score-description p { margin:0; color:#829188; font-size:9px; line-height:1.55; }
+.sqi-score-delta { display:flex; align-items:center; gap:7px; margin-top:11px; flex-wrap:wrap; }
+.sqi-score-delta>span { display:flex; align-items:center; gap:4px; color:#43845b; font-size:9px; font-weight:650; }
+.sqi-score-delta small { color:#9aa59e; font-size:8px; }
+.sqi-score-scale { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; padding-top:12px; border-top:1px solid #edf1ed; }
+.sqi-score-scale span { position:relative; display:flex; flex-direction:column; gap:4px; color:#98a39c; font-size:7px; white-space:nowrap; }
+.sqi-score-scale b { color:#77887e; font-size:8px; font-weight:550; }
+.sqi-score-scale .selected { color:#3e8058; }
+.sqi-score-scale .selected i { position:absolute; top:-13px; left:0; right:0; height:2px; background:#4c9365; }
+.sqi-method-icon { width:28px; height:28px; display:grid; place-items:center; border-radius:8px; color:#81968a; background:#f2f6f2; }
+.sqi-method-intro { margin:11px 0 13px; color:#829188; font-size:9px; line-height:1.5; }
+.sqi-equation,.sqi-contribution-row { display:grid; grid-template-columns:minmax(0,1.6fr) 14px 1fr 14px .8fr; align-items:center; gap:5px; }
+.sqi-equation { padding:7px 9px; border-radius:6px 6px 0 0; color:#8a9990; background:#f6f8f5; font-size:7px; }
+.sqi-equation b { text-align:center; font-weight:500; }
+.sqi-equation strong { color:#64806d; font-weight:600; }
+.sqi-contribution-row { min-height:29px; padding:0 9px; border-bottom:1px solid #f0f3ef; color:#77877d; font-size:8px; }
+.sqi-contribution-row>b { color:#4d6d58; font-size:9px; font-weight:650; }
+.sqi-contribution-row>span:nth-of-type(1) { color:#929e96; }
+.sqi-contribution-row>strong { color:#4b7256; text-align:right; font-size:9px; font-weight:650; }
+.sqi-contribution-total { display:flex; align-items:center; justify-content:space-between; margin-top:9px; padding:9px; border-radius:7px; color:#597363; background:#f1f7f1; font-size:9px; font-weight:600; }
+.sqi-contribution-total strong { color:#315d41; font-size:13px; }
+.sqi-contribution-total small { color:#7d9282; font-size:9px; font-weight:500; }
+.sqi-indicator-count { align-self:center; padding:5px 7px; border-radius:12px; color:#84938a; background:#f3f6f2; font-size:8px; white-space:nowrap; }
+.sqi-indicator-list { margin-top:9px; }
+.sqi-indicator-row { display:grid; grid-template-columns:30px minmax(0,1fr) minmax(76px,auto); align-items:center; gap:10px; padding:11px 0; border-bottom:1px solid #eff2ef; }
+.sqi-indicator-icon { width:29px; height:29px; display:grid; place-items:center; border-radius:8px; }
+.sqi-indicator-icon.tone-green { color:#4e8960; background:#edf5ef; }.sqi-indicator-icon.tone-blue { color:#628eaa; background:#edf4f7; }.sqi-indicator-icon.tone-teal { color:#4b938c; background:#edf6f4; }.sqi-indicator-icon.tone-amber { color:#a58a4c; background:#f8f4e9; }.sqi-indicator-icon.tone-violet { color:#8071a4; background:#f2eff8; }
+.sqi-indicator-main { min-width:0; }
+.sqi-indicator-title,.sqi-indicator-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.sqi-indicator-title strong { overflow:hidden; color:#496251; font-size:9px; font-weight:620; text-overflow:ellipsis; white-space:nowrap; }
+.sqi-indicator-title>span { color:#9aa59e; font-size:7px; white-space:nowrap; }
+.sqi-indicator-title>span b { color:#6f8676; font-size:8px; font-weight:600; }
+.sqi-indicator-track { height:4px; margin:7px 0 6px; overflow:hidden; border-radius:5px; background:#eef2ed; }
+.sqi-indicator-track i { display:block; height:100%; border-radius:inherit; }
+.sqi-indicator-track i.tone-green { background:#6da477; }.sqi-indicator-track i.tone-blue { background:#79a5bd; }.sqi-indicator-track i.tone-teal { background:#68a69e; }.sqi-indicator-track i.tone-amber { background:#c2a05b; }.sqi-indicator-track i.tone-violet { background:#9789b8; }
+.sqi-indicator-foot { color:#9aa59e; font-size:7px; }
+.sqi-indicator-value { display:grid; grid-template-columns:auto auto; justify-content:end; align-items:baseline; column-gap:3px; text-align:right; }
+.sqi-indicator-value>strong { color:#3c5948; font-size:10px; font-weight:650; white-space:nowrap; }
+.sqi-indicator-value>small { color:#8d9b92; font-size:7px; white-space:nowrap; }
+.sqi-indicator-score { grid-column:1 / -1; margin-top:3px; color:#4d805b; font-size:8px; font-weight:650; }
+.sqi-indicator-score small { color:#9aa59e; font-size:7px; font-weight:450; }
+.sqi-note { display:flex; align-items:flex-start; gap:6px; margin:11px 0 0; color:#97a39b; font-size:7px; line-height:1.45; }
+.sqi-note svg { flex:0 0 auto; }
+.sqi-period-filters { display:flex; gap:3px; padding:3px; border-radius:7px; background:#f4f7f3; }
+.sqi-period-filters button { padding:6px 7px; border:0; border-radius:5px; color:#829188; background:transparent; font-size:7px; white-space:nowrap; cursor:pointer; }
+.sqi-period-filters button.active { color:#3d7450; background:#fff; box-shadow:0 1px 3px #244b3014; font-weight:650; }
+.sqi-history-summary { display:flex; align-items:baseline; gap:7px; margin:14px 0 8px; }
+.sqi-history-summary>strong { color:#315843; font-size:22px; font-weight:560; letter-spacing:-.7px; }
+.sqi-history-summary>span { color:#98a39c; font-size:8px; }
+.sqi-history-summary>b { display:flex; align-items:center; gap:4px; margin-left:auto; color:#47835a; font-size:9px; }
+.sqi-history-summary>b small { color:#98a39c; font-size:7px; font-weight:450; }
+.sqi-chart-wrap { display:flex; height:148px; }
+.sqi-chart-axis { width:25px; display:flex; flex-direction:column; justify-content:space-between; padding:0 0 1px; color:#a1aca4; font-size:7px; }
+.sqi-chart-wrap svg { width:calc(100% - 25px); height:100%; overflow:visible; }
+.sqi-chart-grid { stroke:#edf1ed; stroke-width:1; stroke-dasharray:3 4; }
+.sqi-target-line { stroke:#b9c9b9; stroke-width:1; stroke-dasharray:4 4; }
+.sqi-chart-area { fill:url(#soil-health-fill); stroke:none; }
+.sqi-chart-line { fill:none; stroke:#4f9265; stroke-width:2.5; vector-effect:non-scaling-stroke; }
+.sqi-chart-point { fill:#fff; stroke:#4f9265; stroke-width:2.5; vector-effect:non-scaling-stroke; }
+.sqi-chart-labels { display:flex; justify-content:space-between; margin:5px 0 0 25px; color:#9aa69e; font-size:7px; }
+.sqi-history-legend { display:flex; gap:15px; margin:14px 0 0 25px; color:#87958c; font-size:7px; }
+.sqi-history-legend span { display:flex; align-items:center; gap:6px; }
+.sqi-history-legend i { width:7px; height:7px; border-radius:50%; background:#4f9265; }
+.sqi-history-legend span+span i { width:12px; height:0; border-top:1px dashed #aabaab; border-radius:0; background:transparent; }
+.sqi-treatment-panel { margin-top:14px; }
+.sqi-treatment-panel .sqi-panel-heading { align-items:center; }
+.sqi-treatment-panel .sqi-panel-heading p { margin:5px 0 0; color:#8b9990; font-size:8px; }
+.sqi-treatment-panel select { height:30px; padding:0 9px; border:1px solid #e1e9e2; border-radius:7px; color:#667c6e; background:#fff; font-size:8px; }
+.sqi-treatment-chart { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:11px; margin-top:16px; }
+.sqi-treatment-item { min-width:0; padding:13px; border:1px solid #ebf0eb; border-radius:10px; background:#fbfcfb; }
+.sqi-treatment-top { display:flex; justify-content:space-between; gap:7px; }
+.sqi-treatment-top>div { min-width:0; }
+.sqi-treatment-top>div strong,.sqi-treatment-top>div span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sqi-treatment-top>div strong { color:#435d4c; font-size:9px; font-weight:650; }
+.sqi-treatment-top>div span { margin-top:4px; color:#9aa59e; font-size:7px; }
+.sqi-treatment-top>b { color:#345d42; font-size:17px; font-weight:560; white-space:nowrap; }
+.sqi-treatment-top>b small { color:#a0aaa3; font-size:7px; }
+.sqi-treatment-track { height:6px; margin:12px 0 8px; overflow:hidden; border-radius:6px; background:#edf1ed; }
+.sqi-treatment-track i { display:block; height:100%; border-radius:inherit; background:#88a795; }
+.treatment-green .sqi-treatment-track i { background:#5f9a6e; }.treatment-blue .sqi-treatment-track i { background:#77a7bd; }.treatment-amber .sqi-treatment-track i { background:#c1a05b; }.treatment-gray .sqi-treatment-track i { background:#a6b2aa; }
+.sqi-treatment-foot { display:flex; justify-content:space-between; gap:6px; color:#99a49c; font-size:7px; }
+.sqi-treatment-foot strong { color:#4c805a; font-weight:650; }
+.treatment-gray .sqi-treatment-foot strong { color:#89968d; }
+.sqi-treatment-insight { display:flex; align-items:center; gap:9px; margin-top:13px; padding:10px 12px; border-radius:8px; background:#f2f7f1; }
+.sqi-treatment-insight>span { width:27px; height:27px; flex:0 0 auto; display:grid; place-items:center; border-radius:8px; color:#4b865e; background:#e4efe4; }
+.sqi-treatment-insight p { flex:1; margin:0; color:#728478; font-size:8px; line-height:1.45; }
+.sqi-treatment-insight p strong { color:#45634e; }
+.sqi-treatment-insight small { color:#9aa69d; font-size:7px; white-space:nowrap; }
+.sqi-demo-notice { display:flex; align-items:flex-start; gap:8px; margin-top:13px; padding:10px 12px; border:1px solid #e8eee6; border-radius:8px; color:#87968c; background:#f8faf7; font-size:8px; line-height:1.5; }
+.sqi-demo-notice svg { flex:0 0 auto; color:#849c8a; }
+.sqi-demo-notice strong { color:#5d7465; }
+@media (max-width:1050px) { .sqi-overview-grid,.sqi-content-grid { grid-template-columns:1fr; } .sqi-score-panel { min-height:0; } }
+@media (max-width:700px) { .sqi-page-heading { align-items:flex-start; flex-direction:column; } .sqi-page-heading h2 { font-size:19px; } .sqi-score-panel,.sqi-method-panel,.sqi-indicators-panel,.sqi-history-panel,.sqi-treatment-panel { padding:15px 14px; } .sqi-treatment-chart { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:440px) { .sqi-score-content { gap:13px; } .sqi-ring-large { width:103px; height:103px; } .sqi-score-ring strong { font-size:30px; } .sqi-score-description h4 { font-size:10px; } .sqi-score-scale { gap:3px; } .sqi-score-scale span { font-size:6px; } .sqi-score-scale b { font-size:7px; } .sqi-period-filters { gap:1px; } .sqi-period-filters button { padding:6px 4px; font-size:6px; } .sqi-indicator-row { grid-template-columns:26px minmax(0,1fr) 62px; gap:7px; } .sqi-indicator-icon { width:26px; height:26px; } .sqi-indicator-foot { font-size:6px; } .sqi-treatment-chart { gap:7px; } .sqi-treatment-item { padding:10px; } .sqi-treatment-insight { flex-wrap:wrap; } .sqi-treatment-insight small { margin-left:36px; } }

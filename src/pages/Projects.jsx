@@ -4,22 +4,35 @@ import CreateGardenDialog from "../components/projects/CreateGardenDialog";
 import GardenGrid from "../components/projects/GardenGrid";
 import useProjects from "../hooks/useProjects";
 
+import {
+    Plus,
+} from "lucide-react";
+
 export default function Projects() {
   const {
     gardens,
+    loading,
+    error,
+    setError,
+    saving,
     dialogOpen,
     setDialogOpen,
     form,
     updateField,
     createGarden,
     openGarden,
+    gardenLimit,
+    atGardenLimit,
   } = useProjects();
 
   useEffect(() => {
-    const openDialog = () => setDialogOpen(true);
+    const openDialog = () => {
+      if (atGardenLimit) setError(`Your plan allows up to ${gardenLimit} gardens. Upgrade your plan to create more.`);
+      else setDialogOpen(true);
+    };
     window.addEventListener("soil-monitor:create-garden", openDialog);
     return () => window.removeEventListener("soil-monitor:create-garden", openDialog);
-  }, [setDialogOpen]);
+  }, [atGardenLimit, gardenLimit, setDialogOpen, setError]);
 
   return (
     <>
@@ -31,11 +44,15 @@ export default function Projects() {
               <h1>All gardens</h1>
               <p>Choose a garden to open its monitoring dashboard.</p>
             </div>
-            <button className="login-submit projects-add" onClick={() => setDialogOpen(true)}>
-              <Icon name="info" size={18} /> Add garden
+
+            <button className="login-submit projects-add" disabled={atGardenLimit} onClick={() => setDialogOpen(true)} title={atGardenLimit ? "Garden limit reached for your plan" : undefined}>
+              <Plus size={18} /> Add garden 
             </button>
+
           </div>
-          <GardenGrid gardens={gardens} onOpen={openGarden} />
+          {!loading && <p className="garden-plan-usage">{gardens.length} / {gardenLimit} gardens used on your plan</p>}
+          {error && <p className="garden-api-error" role="alert">{error}</p>}
+          {loading ? <div className="projects-empty">Loading gardens…</div> : <GardenGrid gardens={gardens} onOpen={openGarden} />}
         </div>
       </section>
 
@@ -45,6 +62,9 @@ export default function Projects() {
           onChange={updateField}
           onSubmit={createGarden}
           onClose={() => setDialogOpen(false)}
+          error={error}
+          saving={saving}
+          onClearError={() => setError("")}
         />
       )}
     </>
