@@ -135,7 +135,7 @@ export default function SensorMonitoring() {
               const statusClass = connectionState === "Active" || connectionState === "Online" ? "is-online" : connectionState === "Error" || connectionState === "Offline" || connectionState === "Not active" ? "is-offline" : "is-connected";
               return <article className="connected-device-row" key={id}>
                 <span className="connected-device-icon"><Icon name="radio" size={18} /></span>
-                <div className="connected-device-main"><strong>{device.name || device.deviceName || device.model || "Soil sensor"}</strong><span>{device.deviceCode || device.code || "Device code unavailable"} · PIN: {device.pin || "—"} · {formatLastSeen(device.lastSeenAt || device.lastSeen)}</span></div>
+                <div className="connected-device-main"><strong>{device.name || device.deviceName || device.model || "Soil sensor"}</strong><span>{device.deviceCode || device.code || "Device code unavailable"} · {formatLastSeen(device.lastSeenAt || device.lastSeen)}</span></div>
                 <span className={`connected-device-status ${statusClass}`}><i />{connectionState}</span>
                 <span className="connected-device-plot">{device.plotName || device.plot?.name || "Not assigned"}</span>
               </article>;

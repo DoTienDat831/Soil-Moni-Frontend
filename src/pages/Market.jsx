@@ -28,7 +28,7 @@ export default function Market() {
   return (
     <>
       <Intro title="Thiết bị cho khu vườn của bạn" subtitle="Khám phá thiết bị IoT giúp theo dõi đất và chăm sóc cây trồng." right="Market" />
-      {added && device && <div className="market-notice" role="status"><Check size={15} /><span>Đã tạo thiết bị thành công: <strong>{device.deviceCode}</strong> · PIN <strong>{device.pin}</strong>. Thiết bị đang chưa kích hoạt và đã có trong Sensor Monitoring.</span></div>}
+      {added && device && <div className="market-notice" role="status"><Check size={15} /><span>Đã tạo thiết bị thành công: <strong>{device.deviceCode}</strong> · PIN <strong>{device.pin}</strong> (chỉ hiển thị một lần, hãy lưu lại). Thiết bị đang chưa kích hoạt và đã có trong Sensor Monitoring.</span></div>}
       {error && <div className="market-error" role="alert">{error}</div>}
       <section className="market-product panel" aria-label="Sản phẩm SoilSense IoT">
         <div className="market-product-visual">
