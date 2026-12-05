@@ -158,7 +158,7 @@ export default function Analytics() {
     };
 
     void loadHistory();
-    const timer = setInterval(() => { void loadHistory(); }, 15000);
+    const timer = setInterval(() => { void loadHistory(); }, 12000);
     return () => {
       active = false;
       clearInterval(timer);

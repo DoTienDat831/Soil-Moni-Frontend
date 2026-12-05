@@ -1,99 +1,627 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router";
 import Icon from "../components/Icon";
 import { Intro, PageFooter } from "../components/Shared";
+import {
+  addEnrichmentResult,
+  createBiocharBatch,
+  createEnrichmentBatch,
+  createFeedstockBatch,
+  deleteBiocharBatch,
+  deleteEnrichmentBatch,
+  deleteFeedstockBatch,
+  getBiocharBatches,
+  getEnrichmentBatches,
+  getEnrichmentResults,
+  getFeedstockBatches,
+  updateBiocharBatch,
+  updateEnrichmentStatus,
+} from "../services/biochar";
 import "../styles/biochar.css";
+import "../styles/experiments.css";
 
-const initialLots = [
-  { id: "BC-26-014", feedstock: "Rice husk", source: "North field · Crop residue", input: "240 kg", date: "Nov 21, 2026", pyrolysis: "480°C · 90 min", enrichment: "Compost tea · 48h", ph: "8.4", ec: "1.12", carbon: "68.2%", moisture: "6.1%", pah: "Compliant", metals: "Pass", status: "Released", stage: 4 },
-  { id: "BC-26-013", feedstock: "Corn cob", source: "West plot · Crop residue", input: "180 kg", date: "Nov 19, 2026", pyrolysis: "520°C · 75 min", enrichment: "Nutrient solution · 24h", ph: "8.8", ec: "1.48", carbon: "72.5%", moisture: "5.4%", pah: "Compliant", metals: "Pass", status: "QC review", stage: 3 },
-  { id: "BC-26-012", feedstock: "Rice straw", source: "South field · Crop residue", input: "310 kg", date: "Nov 17, 2026", pyrolysis: "460°C · 120 min", enrichment: "In progress · 18h left", ph: "—", ec: "—", carbon: "—", moisture: "—", pah: "Pending", metals: "Pending", status: "Enriching", stage: 2 },
-  { id: "BC-26-011", feedstock: "Coffee husk", source: "Local cooperative", input: "125 kg", date: "Nov 15, 2026", pyrolysis: "—", enrichment: "—", ph: "—", ec: "—", carbon: "—", moisture: "—", pah: "Pending", metals: "Pending", status: "Pyrolysis", stage: 1 },
-];
-
-const processStages = [
-  { title: "Feedstock intake", detail: "Sourcing, weighing & moisture check", count: "2 batches", icon: "leaf", state: "complete" },
-  { title: "Pyrolysis", detail: "Controlled temperature conversion", count: "1 batch", icon: "thermometer", state: "active" },
-  { title: "Enrichment", detail: "Charge with nutrients & microbes", count: "1 batch", icon: "droplet", state: "active" },
-  { title: "Quality & safety", detail: "Lab tests and release approval", count: "1 batch", icon: "checkCircle", state: "review" },
-];
-
-const blankForm = { feedstock: "", source: "", amount: "", temperature: "", duration: "" };
-
-function statusClass(status) {
-  return status.toLowerCase().replaceAll(" ", "-");
-}
-
-function BatchDialog({ onClose, onCreate }) {
-  const [form, setForm] = useState(blankForm);
-  function submit(event) {
-    event.preventDefault();
-    onCreate(form);
-  }
-  return <div className="biochar-modal-backdrop" role="presentation"><form className="biochar-modal" onSubmit={submit} aria-labelledby="biochar-modal-title">
-    <button className="biochar-modal-close" type="button" onClick={onClose} aria-label="Close dialog">×</button>
-    <span className="biochar-eyebrow">NEW PRODUCTION BATCH</span><h2 id="biochar-modal-title">Add a biochar batch</h2><p>Record incoming feedstock and planned pyrolysis settings.</p>
-    <label>Feedstock type<input required value={form.feedstock} placeholder="e.g. Rice husk" onChange={(e) => setForm({ ...form, feedstock: e.target.value })}/></label>
-    <label>Source / collection site<input required value={form.source} placeholder="e.g. North field" onChange={(e) => setForm({ ...form, source: e.target.value })}/></label>
-    <div className="biochar-form-row"><label>Feedstock amount<input required type="number" min="1" value={form.amount} placeholder="240" onChange={(e) => setForm({ ...form, amount: e.target.value })}/></label><label>Unit<select defaultValue="kg"><option>kg</option><option>tonnes</option></select></label></div>
-    <div className="biochar-form-row"><label>Target temperature<input required type="number" min="250" max="900" value={form.temperature} placeholder="480" onChange={(e) => setForm({ ...form, temperature: e.target.value })}/></label><label>Duration (minutes)<input required type="number" min="1" value={form.duration} placeholder="90" onChange={(e) => setForm({ ...form, duration: e.target.value })}/></label></div>
-    <div className="biochar-modal-actions"><button type="button" className="biochar-cancel-button" onClick={onClose}>Cancel</button><button className="biochar-create-button" type="submit"><Icon name="plus" size={15}/> Create batch</button></div>
-  </form></div>;
-}
+const UUID_PATTERN = /^[\da-f-]{36}$/i;
 
 function QualityBadge({ value }) {
-  const pass = value === "Pass" || value === "Compliant";
-  return <span className={`biochar-quality ${pass ? "quality-pass" : "quality-pending"}`}><i/>{value}</span>;
+  const pass = value === "PASS" || value === "COMPLIANT";
+  return <span className={`biochar-quality ${pass ? "quality-pass" : "quality-pending"}`}><i />{value || "PENDING"}</span>;
 }
 
 export default function Biochar() {
   const { gardenId } = useParams();
-  const [lots, setLots] = useState(initialLots);
-  const [activeTab, setActiveTab] = useState("All batches");
-  const [query, setQuery] = useState("");
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [selectedLot, setSelectedLot] = useState(initialLots[0]);
+  const [stageTab, setStageTab] = useState("feedstock"); // feedstock | pyrolysis | enrichment
+  const [feedstocks, setFeedstocks] = useState([]);
+  const [biochars, setBiochars] = useState([]);
+  const [enrichments, setEnrichments] = useState([]);
+  const [selectedEnrichmentId, setSelectedEnrichmentId] = useState("");
+  const [results, setResults] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
-  let garden = null;
-  try { garden = JSON.parse(sessionStorage.getItem("soilMonitorActiveGarden") || "null"); if (garden?.id !== gardenId) garden = null; } catch { garden = null; }
-  const filteredLots = useMemo(() => lots.filter((lot) => {
-    const matchesTab = activeTab === "All batches" || (activeTab === "In progress" ? lot.status !== "Released" : lot.status === "Released");
-    const matchesQuery = `${lot.id} ${lot.feedstock} ${lot.source}`.toLowerCase().includes(query.toLowerCase());
-    return matchesTab && matchesQuery;
-  }), [lots, activeTab, query]);
+  const [error, setError] = useState("");
 
-  function createBatch(form) {
-    const batch = { id: `BC-26-${String(15 + lots.length - initialLots.length).padStart(3, "0")}`, feedstock: form.feedstock, source: form.source, input: `${form.amount} kg`, date: "Today", pyrolysis: `${form.temperature}°C · ${form.duration} min`, enrichment: "Not started", ph: "—", ec: "—", carbon: "—", moisture: "—", pah: "Pending", metals: "Pending", status: "Feedstock", stage: 0 };
-    setLots((current) => [batch, ...current]);
-    setSelectedLot(batch);
-    setActiveTab("All batches");
-    setDialogOpen(false);
-    setNotice(`${batch.id} added to the feedstock queue.`);
+  // Forms
+  const [fsForm, setFsForm] = useState({ feedstockType: "", sourceLocation: "", collectedKg: "", moisturePct: "" });
+  const [bcForm, setBcForm] = useState({ feedstockId: "", inputKg: "", pyrolysisTempC: "480", pyrolysisDurationMin: "90" });
+  const [bcOutputDrafts, setBcOutputDrafts] = useState({});
+  const [enForm, setEnForm] = useState({ biocharId: "", biocharUsedKg: "", enrichmentMethod: "Compost tea", additiveDetails: "", durationHours: "48" });
+  const [qcForm, setQcForm] = useState({ ph: "", ec: "", carbonPct: "", moisturePct: "", pahStatus: "COMPLIANT", heavyMetalsStatus: "PASS", reviewedBy: "", notes: "" });
+
+  const garden = useMemo(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("soilMonitorActiveGarden") || "null");
+      return saved && (!gardenId || saved.id === gardenId) ? saved : null;
+    } catch {
+      return null;
+    }
+  }, [gardenId]);
+
+  const siteId = (gardenId && UUID_PATTERN.test(gardenId))
+    ? gardenId
+    : (garden?.id && UUID_PATTERN.test(garden.id) ? garden.id : null);
+
+  const loadAll = useCallback(async () => {
+    if (!siteId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      const [fsRows, bcRows, enRows] = await Promise.all([
+        getFeedstockBatches(siteId),
+        getBiocharBatches(siteId),
+        getEnrichmentBatches(siteId),
+      ]);
+      const fsList = Array.isArray(fsRows) ? fsRows : [];
+      const bcList = Array.isArray(bcRows) ? bcRows : [];
+      const enList = Array.isArray(enRows) ? enRows : [];
+      setFeedstocks(fsList);
+      setBiochars(bcList);
+      setEnrichments(enList);
+      setSelectedEnrichmentId((prev) => (prev && enList.some((e) => e.enrichmentId === prev) ? prev : (enList[0]?.enrichmentId || "")));
+    } catch (err) {
+      setError(err.message || "Could not load biochar workflow data.");
+    } finally {
+      setLoading(false);
+    }
+  }, [siteId]);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  useEffect(() => {
+    if (!selectedEnrichmentId) {
+      setResults([]);
+      return undefined;
+    }
+    let active = true;
+    getEnrichmentResults(selectedEnrichmentId)
+      .then((rows) => { if (active) setResults(Array.isArray(rows) ? rows : []); })
+      .catch(() => { if (active) setResults([]); });
+    return () => { active = false; };
+  }, [selectedEnrichmentId]);
+
+  const selectedEnrichment = enrichments.find((e) => e.enrichmentId === selectedEnrichmentId) || null;
+  const completedBiochars = biochars.filter((b) => b.status === "COMPLETED");
+
+  const totalCollectedKg = feedstocks.reduce((s, f) => s + Number(f.collectedKg || 0), 0);
+  const totalRemainingKg = feedstocks.reduce((s, f) => s + Number(f.remainingKg || 0), 0);
+  const totalOutputKg = biochars.reduce((s, b) => s + Number(b.outputKg || 0), 0);
+  const totalPyroInputKg = biochars.filter((b) => b.outputKg != null).reduce((s, b) => s + Number(b.inputKg || 0), 0);
+  const avgYieldPct = totalPyroInputKg > 0 ? ((totalOutputKg / totalPyroInputKg) * 100).toFixed(1) : "—";
+  const enrichingCount = enrichments.filter((e) => e.status === "ENRICHING" || e.status === "QC_REVIEW").length;
+  const releasedCount = enrichments.filter((e) => e.status === "RELEASED").length;
+
+  function flashNotice(message) {
+    setNotice(message);
     window.setTimeout(() => setNotice(""), 3500);
   }
 
-  return <div className="biochar-page">
-    <Intro title="Biochar & enrichment" subtitle={`Follow residue feedstock through production, enrichment and safety checks${garden?.name ? ` · ${garden.name}` : ""}.`} right="Demo workspace"/>
-    <div className="biochar-heading-row"><div><span className="biochar-eyebrow">CIRCULAR SOIL AMENDMENTS</span><h2>From crop residue to field-ready biochar.</h2><p>Track every batch, process step and quality result in one place.</p></div><button type="button" className="biochar-primary-button" onClick={() => setDialogOpen(true)}><Icon name="plus" size={16}/> New batch</button></div>
-    {notice && <div className="biochar-notice" role="status"><Icon name="checkCircle" size={16}/>{notice}</div>}
-    <div className="biochar-kpi-grid">
-      <article className="panel biochar-kpi"><span className="biochar-kpi-icon icon-feedstock"><Icon name="leaf" size={18}/></span><span className="biochar-kpi-label">Feedstock collected</span><strong>855 <small>kg</small></strong><span className="biochar-kpi-foot">Across 4 source materials</span></article>
-      <article className="panel biochar-kpi"><span className="biochar-kpi-icon icon-char"><Icon name="sprout" size={18}/></span><span className="biochar-kpi-label">Biochar produced</span><strong>312 <small>kg</small></strong><span className="biochar-kpi-foot">36.5% average yield</span></article>
-      <article className="panel biochar-kpi"><span className="biochar-kpi-icon icon-enrich"><Icon name="droplet" size={18}/></span><span className="biochar-kpi-label">Enrichment in progress</span><strong>1 <small>batch</small></strong><span className="biochar-kpi-foot">Estimated ready in 18 hours</span></article>
-      <article className="panel biochar-kpi"><span className="biochar-kpi-icon icon-safety"><Icon name="shield" size={18}/></span><span className="biochar-kpi-label">Released for field use</span><strong>3 <small>batches</small></strong><span className="biochar-kpi-foot">All safety checks passed</span></article>
+  async function handleCreateFeedstock(event) {
+    event.preventDefault();
+    if (!siteId) return;
+    setSaving(true);
+    setError("");
+    try {
+      const created = await createFeedstockBatch(siteId, {
+        feedstockType: fsForm.feedstockType.trim(),
+        sourceLocation: fsForm.sourceLocation.trim() || null,
+        collectedKg: Number(fsForm.collectedKg),
+        moisturePct: fsForm.moisturePct === "" ? null : Number(fsForm.moisturePct),
+      });
+      setFsForm({ feedstockType: "", sourceLocation: "", collectedKg: "", moisturePct: "" });
+      await loadAll();
+      flashNotice(`Feedstock batch ${created.batchCode} recorded.`);
+    } catch (err) {
+      setError(err.message || "Could not create feedstock batch.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDeleteFeedstock(id) {
+    setSaving(true);
+    setError("");
+    try {
+      await deleteFeedstockBatch(id);
+      await loadAll();
+      flashNotice("Feedstock batch deleted.");
+    } catch (err) {
+      setError(err.message || "Could not delete feedstock batch.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleCreateBiochar(event) {
+    event.preventDefault();
+    if (!siteId) return;
+    setSaving(true);
+    setError("");
+    try {
+      const created = await createBiocharBatch(siteId, {
+        feedstockId: bcForm.feedstockId,
+        inputKg: Number(bcForm.inputKg),
+        pyrolysisTempC: Number(bcForm.pyrolysisTempC),
+        pyrolysisDurationMin: Number(bcForm.pyrolysisDurationMin),
+      });
+      setBcForm({ feedstockId: "", inputKg: "", pyrolysisTempC: "480", pyrolysisDurationMin: "90" });
+      await loadAll();
+      flashNotice(`Pyrolysis batch ${created.batchCode} started.`);
+    } catch (err) {
+      setError(err.message || "Could not start pyrolysis batch.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleCompleteBiochar(biochar) {
+    const draft = bcOutputDrafts[biochar.biocharId] || {};
+    setSaving(true);
+    setError("");
+    try {
+      await updateBiocharBatch(biochar.biocharId, {
+        outputKg: draft.outputKg === "" || draft.outputKg == null ? biochar.outputKg : Number(draft.outputKg),
+        rawPh: draft.rawPh === "" || draft.rawPh == null ? biochar.rawPh : Number(draft.rawPh),
+        rawCarbonPct: draft.rawCarbonPct === "" || draft.rawCarbonPct == null ? biochar.rawCarbonPct : Number(draft.rawCarbonPct),
+        status: "COMPLETED",
+      });
+      await loadAll();
+      flashNotice(`${biochar.batchCode} marked COMPLETED.`);
+    } catch (err) {
+      setError(err.message || "Could not complete pyrolysis batch.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDeleteBiochar(id) {
+    setSaving(true);
+    setError("");
+    try {
+      await deleteBiocharBatch(id);
+      await loadAll();
+      flashNotice("Biochar batch deleted and feedstock weight restored.");
+    } catch (err) {
+      setError(err.message || "Could not delete biochar batch.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleCreateEnrichment(event) {
+    event.preventDefault();
+    if (!siteId) return;
+    setSaving(true);
+    setError("");
+    try {
+      const created = await createEnrichmentBatch(siteId, {
+        biocharId: enForm.biocharId,
+        biocharUsedKg: Number(enForm.biocharUsedKg),
+        enrichmentMethod: enForm.enrichmentMethod.trim(),
+        additiveDetails: enForm.additiveDetails.trim() || null,
+        durationHours: Number(enForm.durationHours),
+      });
+      setEnForm({ biocharId: "", biocharUsedKg: "", enrichmentMethod: "Compost tea", additiveDetails: "", durationHours: "48" });
+      await loadAll();
+      setSelectedEnrichmentId(created.enrichmentId);
+      flashNotice(`Enrichment batch ${created.batchCode} started.`);
+    } catch (err) {
+      setError(err.message || "Could not start enrichment batch.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleAddResult(event) {
+    event.preventDefault();
+    if (!selectedEnrichment) return;
+    setSaving(true);
+    setError("");
+    try {
+      const created = await addEnrichmentResult(selectedEnrichment.enrichmentId, {
+        ph: qcForm.ph === "" ? null : Number(qcForm.ph),
+        ec: qcForm.ec === "" ? null : Number(qcForm.ec),
+        carbonPct: qcForm.carbonPct === "" ? null : Number(qcForm.carbonPct),
+        moisturePct: qcForm.moisturePct === "" ? null : Number(qcForm.moisturePct),
+        pahStatus: qcForm.pahStatus,
+        heavyMetalsStatus: qcForm.heavyMetalsStatus,
+        reviewedBy: qcForm.reviewedBy.trim() || null,
+        notes: qcForm.notes.trim() || null,
+      });
+      setQcForm({ ph: "", ec: "", carbonPct: "", moisturePct: "", pahStatus: "COMPLIANT", heavyMetalsStatus: "PASS", reviewedBy: "", notes: "" });
+      await loadAll();
+      const updatedResults = await getEnrichmentResults(selectedEnrichment.enrichmentId);
+      setResults(Array.isArray(updatedResults) ? updatedResults : []);
+      flashNotice(created.passed ? "QC result passed! Batch is eligible for release." : "QC result recorded (not yet passing).");
+    } catch (err) {
+      setError(err.message || "Could not record QC result.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleUpdateEnrichmentStatus(enrichmentId, status) {
+    setSaving(true);
+    setError("");
+    try {
+      const updated = await updateEnrichmentStatus(enrichmentId, status);
+      await loadAll();
+      flashNotice(`${updated.batchCode} status set to ${updated.status}.`);
+    } catch (err) {
+      setError(err.message || "Could not update enrichment status.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDeleteEnrichment(id) {
+    setSaving(true);
+    setError("");
+    try {
+      await deleteEnrichmentBatch(id);
+      await loadAll();
+      flashNotice("Enrichment batch deleted.");
+    } catch (err) {
+      setError(err.message || "Could not delete enrichment batch.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="exp-page">
+      <Intro
+        title="Biochar & enrichment"
+        subtitle={`4-stage traceability: Feedstock → Pyrolysis → Enrichment → QC & Release${garden?.name ? ` · ${garden.name}` : ""}.`}
+        right={`${releasedCount} released`}
+      />
+
+      <div className="biochar-kpi-grid">
+        <article className="panel biochar-kpi">
+          <span className="biochar-kpi-icon icon-feedstock"><Icon name="leaf" size={18} /></span>
+          <span className="biochar-kpi-label">Feedstock inventory</span>
+          <strong>{Math.round(totalRemainingKg)} <small>/ {Math.round(totalCollectedKg)} kg</small></strong>
+          <span className="biochar-kpi-foot">{feedstocks.length} feedstock lots</span>
+        </article>
+        <article className="panel biochar-kpi">
+          <span className="biochar-kpi-icon icon-char"><Icon name="sprout" size={18} /></span>
+          <span className="biochar-kpi-label">Raw biochar produced</span>
+          <strong>{Math.round(totalOutputKg)} <small>kg</small></strong>
+          <span className="biochar-kpi-foot">Avg yield: {avgYieldPct}%</span>
+        </article>
+        <article className="panel biochar-kpi">
+          <span className="biochar-kpi-icon icon-enrich"><Icon name="droplet" size={18} /></span>
+          <span className="biochar-kpi-label">Enriching / QC review</span>
+          <strong>{enrichingCount} <small>batches</small></strong>
+          <span className="biochar-kpi-foot">{enrichments.length} total enrichment lots</span>
+        </article>
+        <article className="panel biochar-kpi">
+          <span className="biochar-kpi-icon icon-safety"><Icon name="shield" size={18} /></span>
+          <span className="biochar-kpi-label">Released for experiments</span>
+          <strong>{releasedCount} <small>batches</small></strong>
+          <span className="biochar-kpi-foot">Safety verified</span>
+        </article>
+      </div>
+
+      {notice && <div className="exp-notice" role="status"><Icon name="checkCircle" size={16} />{notice}</div>}
+      {error && <div className="garden-api-error" role="alert">{error}</div>}
+
+      <div className="exp-row">
+        <button type="button" className={`exp-btn ${stageTab === "feedstock" ? "exp-btn-primary" : ""}`} onClick={() => setStageTab("feedstock")}>
+          1. Feedstock ({feedstocks.length})
+        </button>
+        <button type="button" className={`exp-btn ${stageTab === "pyrolysis" ? "exp-btn-primary" : ""}`} onClick={() => setStageTab("pyrolysis")}>
+          2. Pyrolysis · Biochar ({biochars.length})
+        </button>
+        <button type="button" className={`exp-btn ${stageTab === "enrichment" ? "exp-btn-primary" : ""}`} onClick={() => setStageTab("enrichment")}>
+          3. Enrichment &amp; QC ({enrichments.length})
+        </button>
+      </div>
+
+      {loading && <div className="panel exp-section"><div className="exp-empty">Loading biochar pipeline…</div></div>}
+
+      {!loading && stageTab === "feedstock" && (
+        <section className="panel exp-section">
+          <div className="exp-section-head">
+            <div><span className="exp-eyebrow">STAGE 1 · FEEDSTOCK_BATCHES</span><h3>Collect crop residue feedstock</h3></div>
+          </div>
+          <form className="exp-form-grid" onSubmit={handleCreateFeedstock}>
+            <label className="exp-field">
+              Feedstock type
+              <input className="exp-input" required placeholder="e.g. Rice husk" value={fsForm.feedstockType} onChange={(e) => setFsForm({ ...fsForm, feedstockType: e.target.value })} />
+            </label>
+            <label className="exp-field">
+              Source location
+              <input className="exp-input" placeholder="e.g. North field" value={fsForm.sourceLocation} onChange={(e) => setFsForm({ ...fsForm, sourceLocation: e.target.value })} />
+            </label>
+            <label className="exp-field">
+              Collected weight (kg)
+              <input className="exp-input" required type="number" step="0.1" min="0.1" placeholder="240" value={fsForm.collectedKg} onChange={(e) => setFsForm({ ...fsForm, collectedKg: e.target.value })} />
+            </label>
+            <label className="exp-field">
+              Moisture (%)
+              <input className="exp-input" type="number" step="0.1" min="0" max="100" placeholder="12.5" value={fsForm.moisturePct} onChange={(e) => setFsForm({ ...fsForm, moisturePct: e.target.value })} />
+            </label>
+            <div className="exp-row">
+              <button type="submit" className="exp-btn exp-btn-primary" disabled={saving || !siteId}>Add feedstock</button>
+            </div>
+          </form>
+
+          <div className="exp-card-list">
+            {feedstocks.map((f) => (
+              <div className="exp-item-card" key={f.feedstockId}>
+                <div className="exp-item-main">
+                  <strong>{f.batchCode} · {f.feedstockType}</strong>
+                  <span>
+                    Remaining: {f.remainingKg} / {f.collectedKg} kg
+                    {f.moisturePct != null ? ` · Moisture ${f.moisturePct}%` : ""}
+                    {f.sourceLocation ? ` · ${f.sourceLocation}` : ""}
+                    {" · "}{f.collectedDate}
+                  </span>
+                </div>
+                <div className="exp-row">
+                  <button
+                    type="button"
+                    className="exp-btn"
+                    onClick={() => {
+                      setBcForm((prev) => ({ ...prev, feedstockId: f.feedstockId, inputKg: String(f.remainingKg) }));
+                      setStageTab("pyrolysis");
+                    }}
+                    disabled={Number(f.remainingKg) <= 0}
+                  >
+                    Start pyrolysis →
+                  </button>
+                  <button type="button" className="exp-btn exp-btn-danger" onClick={() => handleDeleteFeedstock(f.feedstockId)} disabled={saving}>Delete</button>
+                </div>
+              </div>
+            ))}
+            {feedstocks.length === 0 && <div className="exp-empty">No feedstock batches yet.</div>}
+          </div>
+        </section>
+      )}
+
+      {!loading && stageTab === "pyrolysis" && (
+        <section className="panel exp-section">
+          <div className="exp-section-head">
+            <div><span className="exp-eyebrow">STAGE 2 · BIOCHAR_BATCHES</span><h3>Pyrolysis conversion</h3></div>
+          </div>
+          <form className="exp-form-grid" onSubmit={handleCreateBiochar}>
+            <label className="exp-field">
+              Feedstock lot
+              <select className="exp-select" required value={bcForm.feedstockId} onChange={(e) => setBcForm({ ...bcForm, feedstockId: e.target.value })}>
+                <option value="">Select feedstock…</option>
+                {feedstocks.filter((f) => Number(f.remainingKg) > 0).map((f) => (
+                  <option key={f.feedstockId} value={f.feedstockId}>{f.batchCode} · {f.feedstockType} ({f.remainingKg} kg left)</option>
+                ))}
+              </select>
+            </label>
+            <label className="exp-field">
+              Input weight (kg)
+              <input className="exp-input" required type="number" step="0.1" min="0.1" value={bcForm.inputKg} onChange={(e) => setBcForm({ ...bcForm, inputKg: e.target.value })} />
+            </label>
+            <label className="exp-field">
+              Temperature (°C)
+              <input className="exp-input" required type="number" min="200" max="1000" value={bcForm.pyrolysisTempC} onChange={(e) => setBcForm({ ...bcForm, pyrolysisTempC: e.target.value })} />
+            </label>
+            <label className="exp-field">
+              Duration (min)
+              <input className="exp-input" required type="number" min="1" value={bcForm.pyrolysisDurationMin} onChange={(e) => setBcForm({ ...bcForm, pyrolysisDurationMin: e.target.value })} />
+            </label>
+            <div className="exp-row">
+              <button type="submit" className="exp-btn exp-btn-primary" disabled={saving || !siteId}>Start pyrolysis</button>
+            </div>
+          </form>
+
+          <div className="exp-card-list">
+            {biochars.map((b) => {
+              const draft = bcOutputDrafts[b.biocharId] || { outputKg: b.outputKg ?? "", rawPh: b.rawPh ?? "", rawCarbonPct: b.rawCarbonPct ?? "" };
+              return (
+                <div className="exp-item-card" key={b.biocharId}>
+                  <div className="exp-item-main">
+                    <strong>{b.batchCode} · {b.feedstockType} ({b.feedstockCode})</strong>
+                    <span>
+                      Input {b.inputKg} kg · Output {b.outputKg != null ? `${b.outputKg} kg (${b.yieldPct}% yield)` : "pending"} · {b.pyrolysisTempC}°C · {b.pyrolysisDurationMin} min
+                    </span>
+                  </div>
+                  <div className="exp-row">
+                    <span className="exp-pill">{b.status}</span>
+                    {b.status === "PYROLYSIS" && (
+                      <>
+                        <input
+                          className="exp-input"
+                          style={{ width: "110px" }}
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          placeholder="Output kg"
+                          value={draft.outputKg}
+                          onChange={(e) => setBcOutputDrafts((prev) => ({ ...prev, [b.biocharId]: { ...draft, outputKg: e.target.value } }))}
+                        />
+                        <button type="button" className="exp-btn exp-btn-primary" onClick={() => handleCompleteBiochar(b)} disabled={saving}>Complete</button>
+                      </>
+                    )}
+                    {b.status === "COMPLETED" && (
+                      <button
+                        type="button"
+                        className="exp-btn"
+                        onClick={() => {
+                          setEnForm((prev) => ({ ...prev, biocharId: b.biocharId, biocharUsedKg: String(b.outputKg || b.inputKg) }));
+                          setStageTab("enrichment");
+                        }}
+                      >
+                        Enrich →
+                      </button>
+                    )}
+                    <button type="button" className="exp-btn exp-btn-danger" onClick={() => handleDeleteBiochar(b.biocharId)} disabled={saving}>Delete</button>
+                  </div>
+                </div>
+              );
+            })}
+            {biochars.length === 0 && <div className="exp-empty">No pyrolysis batches yet.</div>}
+          </div>
+        </section>
+      )}
+
+      {!loading && stageTab === "enrichment" && (
+        <>
+          <section className="panel exp-section">
+            <div className="exp-section-head">
+              <div><span className="exp-eyebrow">STAGE 3 · ENRICHMENT_BATCHES</span><h3>Nutrient &amp; microbial enrichment</h3></div>
+            </div>
+            <form className="exp-form-grid" onSubmit={handleCreateEnrichment}>
+              <label className="exp-field">
+                Completed biochar batch
+                <select className="exp-select" required value={enForm.biocharId} onChange={(e) => setEnForm({ ...enForm, biocharId: e.target.value })}>
+                  <option value="">Select completed biochar…</option>
+                  {completedBiochars.map((b) => (
+                    <option key={b.biocharId} value={b.biocharId}>{b.batchCode} · {b.feedstockType} ({b.outputKg ?? b.inputKg} kg)</option>
+                  ))}
+                </select>
+              </label>
+              <label className="exp-field">
+                Biochar used (kg)
+                <input className="exp-input" required type="number" step="0.1" min="0.1" value={enForm.biocharUsedKg} onChange={(e) => setEnForm({ ...enForm, biocharUsedKg: e.target.value })} />
+              </label>
+              <label className="exp-field">
+                Enrichment method
+                <input className="exp-input" required placeholder="e.g. Compost tea" value={enForm.enrichmentMethod} onChange={(e) => setEnForm({ ...enForm, enrichmentMethod: e.target.value })} />
+              </label>
+              <label className="exp-field">
+                Duration (hours)
+                <input className="exp-input" required type="number" min="1" value={enForm.durationHours} onChange={(e) => setEnForm({ ...enForm, durationHours: e.target.value })} />
+              </label>
+              <div className="exp-row">
+                <button type="submit" className="exp-btn exp-btn-primary" disabled={saving || !siteId}>Start enrichment</button>
+              </div>
+            </form>
+
+            <div className="exp-card-list">
+              {enrichments.map((en) => (
+                <div
+                  className="exp-item-card"
+                  key={en.enrichmentId}
+                  style={selectedEnrichmentId === en.enrichmentId ? { borderColor: "#4c9365", background: "#f4faf5" } : undefined}
+                >
+                  <div className="exp-item-main" style={{ cursor: "pointer" }} onClick={() => setSelectedEnrichmentId(en.enrichmentId)}>
+                    <strong>{en.batchCode} · {en.feedstockType} ({en.biocharCode})</strong>
+                    <span>
+                      {en.enrichmentMethod} · {en.durationHours}h · {en.biocharUsedKg} kg
+                      {en.latestResult ? ` · QC: pH ${en.latestResult.ph ?? "—"}, C ${en.latestResult.carbonPct ?? "—"}%` : " · No QC yet"}
+                    </span>
+                  </div>
+                  <div className="exp-row">
+                    <span className="exp-pill">{en.status}</span>
+                    {en.latestResult && <QualityBadge value={en.latestResult.passed ? "PASS" : "PENDING"} />}
+                    <button type="button" className="exp-btn" onClick={() => setSelectedEnrichmentId(en.enrichmentId)}>QC &amp; Results</button>
+                    {en.status !== "RELEASED" && (
+                      <button type="button" className="exp-btn exp-btn-primary" onClick={() => handleUpdateEnrichmentStatus(en.enrichmentId, "RELEASED")} disabled={saving}>
+                        Release
+                      </button>
+                    )}
+                    <button type="button" className="exp-btn exp-btn-danger" onClick={() => handleDeleteEnrichment(en.enrichmentId)} disabled={saving}>Delete</button>
+                  </div>
+                </div>
+              ))}
+              {enrichments.length === 0 && <div className="exp-empty">No enrichment batches yet. Complete a pyrolysis batch first.</div>}
+            </div>
+          </section>
+
+          {selectedEnrichment && (
+            <section className="panel exp-section">
+              <div className="exp-section-head">
+                <div>
+                  <span className="exp-eyebrow">STAGE 4 · ENRICHMENT_RESULTS (QC &amp; SAFETY)</span>
+                  <h3>QC results for {selectedEnrichment.batchCode}</h3>
+                </div>
+                <span className="exp-pill">{selectedEnrichment.status}</span>
+              </div>
+
+              <form className="exp-form-grid" onSubmit={handleAddResult}>
+                <label className="exp-field">
+                  pH <input className="exp-input" type="number" step="0.01" min="0" max="14" placeholder="8.2" value={qcForm.ph} onChange={(e) => setQcForm({ ...qcForm, ph: e.target.value })} />
+                </label>
+                <label className="exp-field">
+                  EC (mS/cm) <input className="exp-input" type="number" step="0.01" min="0" placeholder="1.15" value={qcForm.ec} onChange={(e) => setQcForm({ ...qcForm, ec: e.target.value })} />
+                </label>
+                <label className="exp-field">
+                  Carbon (%) <input className="exp-input" type="number" step="0.1" min="0" max="100" placeholder="68.5" value={qcForm.carbonPct} onChange={(e) => setQcForm({ ...qcForm, carbonPct: e.target.value })} />
+                </label>
+                <label className="exp-field">
+                  Moisture (%) <input className="exp-input" type="number" step="0.1" min="0" max="100" placeholder="6.0" value={qcForm.moisturePct} onChange={(e) => setQcForm({ ...qcForm, moisturePct: e.target.value })} />
+                </label>
+                <label className="exp-field">
+                  PAH check
+                  <select className="exp-select" value={qcForm.pahStatus} onChange={(e) => setQcForm({ ...qcForm, pahStatus: e.target.value })}>
+                    <option value="PENDING">Pending</option>
+                    <option value="COMPLIANT">Compliant</option>
+                    <option value="FAIL">Fail</option>
+                  </select>
+                </label>
+                <label className="exp-field">
+                  Heavy metals
+                  <select className="exp-select" value={qcForm.heavyMetalsStatus} onChange={(e) => setQcForm({ ...qcForm, heavyMetalsStatus: e.target.value })}>
+                    <option value="PENDING">Pending</option>
+                    <option value="PASS">Pass</option>
+                    <option value="FAIL">Fail</option>
+                  </select>
+                </label>
+                <label className="exp-field">
+                  Reviewed by
+                  <input className="exp-input" placeholder="Lab analyst" value={qcForm.reviewedBy} onChange={(e) => setQcForm({ ...qcForm, reviewedBy: e.target.value })} />
+                </label>
+                <div className="exp-row">
+                  <button type="submit" className="exp-btn exp-btn-primary" disabled={saving}>Record QC result</button>
+                </div>
+              </form>
+
+              <div className="exp-card-list">
+                {results.map((r) => (
+                  <div className="exp-item-card" key={r.resultId}>
+                    <div className="exp-item-main">
+                      <strong>pH {r.ph ?? "—"} · EC {r.ec ?? "—"} · Carbon {r.carbonPct ?? "—"}% · Moisture {r.moisturePct ?? "—"}%</strong>
+                      <span>
+                        Tested {new Date(r.testedAt).toLocaleString()}
+                        {r.reviewedBy ? ` · Reviewed by ${r.reviewedBy}` : ""}
+                      </span>
+                    </div>
+                    <div className="exp-row">
+                      <QualityBadge value={r.pahStatus} />
+                      <QualityBadge value={r.heavyMetalsStatus} />
+                      <span className="exp-pill">{r.passed ? "PASSED" : "NOT PASSED"}</span>
+                    </div>
+                  </div>
+                ))}
+                {results.length === 0 && <div className="exp-empty">No QC results recorded for this enrichment batch yet.</div>}
+              </div>
+            </section>
+          )}
+        </>
+      )}
+
+      <PageFooter />
     </div>
-
-    <section className="panel biochar-process-panel"><div className="biochar-section-heading"><div><span className="biochar-eyebrow">PRODUCTION PIPELINE</span><h3>Batch progress</h3></div><span className="biochar-pipeline-total">4 active batches</span></div><div className="biochar-process-flow">{processStages.map((stage, index) => <div className="biochar-process-step" key={stage.title}><div className={`biochar-stage-icon stage-${stage.state}`}><Icon name={stage.icon} size={18}/></div>{index < processStages.length - 1 && <span className={`biochar-stage-connector ${index < 2 ? "connector-done" : ""}`}/>}<div className="biochar-stage-copy"><div><strong>{stage.title}</strong><span className={`biochar-stage-state stage-label-${stage.state}`}>{stage.state === "complete" ? "Complete" : stage.state === "review" ? "Review" : "In progress"}</span></div><p>{stage.detail}</p><small>{stage.count}</small></div></div>)}</div></section>
-
-    <div className="biochar-main-grid"><section className="panel biochar-batches-panel"><div className="biochar-section-heading"><div><span className="biochar-eyebrow">TRACEABILITY</span><h3>Biochar batches</h3></div><span className="biochar-batch-count">{filteredLots.length} batches</span></div><div className="biochar-toolbar"><div className="biochar-tabs">{["All batches", "In progress", "Released"].map((tab) => <button type="button" key={tab} className={activeTab === tab ? "active" : ""} onClick={() => setActiveTab(tab)}>{tab}{tab === "All batches" && <span>{lots.length}</span>}</button>)}</div><label className="biochar-search"><Icon name="search" size={15}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search batches" aria-label="Search batches"/></label></div>
-      <div className="biochar-table-wrap"><table className="biochar-table"><thead><tr><th>Batch / feedstock</th><th>Input</th><th>Pyrolysis</th><th>Enrichment</th><th>Quality &amp; safety</th><th>Status</th></tr></thead><tbody>{filteredLots.map((lot) => <tr key={lot.id} className={selectedLot?.id === lot.id ? "selected" : ""} onClick={() => setSelectedLot(lot)} tabIndex="0" onKeyDown={(e) => { if (e.key === "Enter") setSelectedLot(lot); }}><td><strong>{lot.id}</strong><span>{lot.feedstock}</span><small>{lot.source}</small></td><td>{lot.input}<small>{lot.date}</small></td><td>{lot.pyrolysis}</td><td>{lot.enrichment}</td><td><QualityBadge value={lot.pah === "Pending" ? "Pending" : lot.pah}/><QualityBadge value={lot.metals}/></td><td><span className={`biochar-status status-${statusClass(lot.status)}`}><i/>{lot.status}</span></td></tr>)}</tbody></table>{filteredLots.length === 0 && <div className="biochar-empty">No batches match this filter.</div>}</div>
-      <div className="biochar-table-foot"><span><Icon name="info" size={13}/> Select a batch to view its quality profile.</span><button type="button" onClick={() => setActiveTab("All batches")}>View all batches <Icon name="arrow" size={13}/></button></div>
-    </section>
-
-    <aside className="panel biochar-detail-panel"><div className="biochar-detail-heading"><div><span className="biochar-eyebrow">BATCH PROFILE</span><h3>{selectedLot?.id || "Select a batch"}</h3></div><span className={`biochar-status status-${statusClass(selectedLot?.status || "Pending")}`}><i/>{selectedLot?.status || "Pending"}</span></div>{selectedLot && <><div className="biochar-detail-feedstock"><span className="biochar-detail-icon"><Icon name="leaf" size={18}/></span><div><strong>{selectedLot.feedstock}</strong><span>{selectedLot.source}</span></div></div><div className="biochar-detail-stats"><div><small>Feedstock input</small><strong>{selectedLot.input}</strong></div><div><small>Pyrolysis profile</small><strong>{selectedLot.pyrolysis}</strong></div><div><small>Enrichment</small><strong>{selectedLot.enrichment}</strong></div></div><div className="biochar-quality-heading"><strong>Quality characteristics</strong><span>Lab results</span></div><div className="biochar-quality-grid"><div><span>pH</span><strong>{selectedLot.ph}</strong></div><div><span>EC · mS/cm</span><strong>{selectedLot.ec}</strong></div><div><span>Carbon</span><strong>{selectedLot.carbon}</strong></div><div><span>Moisture</span><strong>{selectedLot.moisture}</strong></div></div><div className="biochar-safety-box"><div className="biochar-safety-title"><Icon name="shield" size={16}/><strong>Safety screening</strong></div><div><span>PAH limit</span><QualityBadge value={selectedLot.pah}/></div><div><span>Heavy metals</span><QualityBadge value={selectedLot.metals}/></div><p><Icon name="info" size={12}/> Release only after all safety results are reviewed.</p></div><button type="button" className="biochar-detail-action" onClick={() => setNotice(`Showing details for ${selectedLot.id}.`)}>Open batch record <Icon name="arrow" size={14}/></button></>}</aside></div>
-
-    <section className="panel biochar-safety-overview"><div className="biochar-section-heading"><div><span className="biochar-eyebrow">QUALITY ASSURANCE</span><h3>Release criteria &amp; safety</h3></div><span className="biochar-safety-summary"><i/> 3 of 4 batches cleared</span></div><div className="biochar-check-grid"><article><span className="check-icon"><Icon name="flask" size={17}/></span><div><strong>Core soil amendment quality</strong><p>pH, electrical conductivity, carbon content and moisture.</p></div><span>Lab analysis</span></article><article><span className="check-icon"><Icon name="shield" size={17}/></span><div><strong>Contaminant screening</strong><p>PAHs and heavy metals checked against safety thresholds.</p></div><span>Safety review</span></article><article><span className="check-icon"><Icon name="checkCircle" size={17}/></span><div><strong>Batch release approval</strong><p>Quality results reviewed before field application.</p></div><span>Approval step</span></article></div></section>
-    <div className="biochar-demo-note"><Icon name="info" size={14}/><span><strong>Frontend preview:</strong> all batch records, production metrics and test results are sample data stored only in this page session.</span></div><PageFooter/>
-    {dialogOpen && <BatchDialog onClose={() => setDialogOpen(false)} onCreate={createBatch}/>}
-  </div>;
+  );
 }

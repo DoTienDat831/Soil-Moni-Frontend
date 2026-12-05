@@ -45,6 +45,7 @@ export default function Sidebar({ collapsed, onToggle }) {
   const navItems = gardenView ? [
     { to: `/garden/${activeGarden.id}/dashboard`, label: "Dashboard", icon: "grid" },
     { to: `/garden/${activeGarden.id}/health`, label: "Soil Health · SQI", icon: "leaf" },
+    { to: `/garden/${activeGarden.id}/experiments`, label: "Experiments", icon: "flask" },
     { to: `/garden/${activeGarden.id}/biochar`, label: "Biochar & Enrichment", icon: "sprout" },
     { to: `/garden/${activeGarden.id}/lab`, label: "Lab Data", icon: "flask" },
     { to: `/garden/${activeGarden.id}/quality`, label: "Data Quality & Audit", icon: "checkCircle" },
@@ -52,6 +53,7 @@ export default function Sidebar({ collapsed, onToggle }) {
     { to: `/garden/${activeGarden.id}/map`, label: "Garden Map", icon: "sprout" },
     { to: `/garden/${activeGarden.id}/actions`, label: "Actions", icon: "clock" },
     { to: `/garden/${activeGarden.id}/analytics`, label: "Analytics", icon: "chart" },
+    { to: `/garden/${activeGarden.id}/simulation`, label: "Simulation", icon: "clock" },
     { to: `/garden/${activeGarden.id}/settings`, label: "Settings", icon: "settings" },
   ] : [
     { to: "/overview", label: "Overview", icon: "grid" },

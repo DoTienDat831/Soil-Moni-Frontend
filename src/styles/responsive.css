@@ -24,7 +24,7 @@
 
   .nav-section-label {
     margin: 48px 0 9px;
-    font-size: 9px;
+    font-size:10px;
   }
 
   .side-nav {
@@ -207,7 +207,7 @@
   }
 
   .progress-labels {
-    font-size: 9px;
+    font-size:10px;
   }
 
   .health-score p {
@@ -266,7 +266,7 @@
   }
 
   .data-table th {
-    font-size: 9px;
+    font-size:10px;
     padding: 0 8px 12px 0;
   }
 
@@ -343,7 +343,7 @@
   }
 
   .chart-unit {
-    font-size: 9px;
+    font-size:10px;
     margin-top: 13px;
   }
 
@@ -352,12 +352,12 @@
   }
 
   .axis-labels {
-    font-size: 9px;
+    font-size:10px;
     width: 28px;
   }
 
   .analytics-chart-foot {
-    font-size: 9px;
+    font-size:10px;
     margin-top: 9px;
   }
 
@@ -389,7 +389,7 @@
   }
 
   .summary-values small {
-    font-size: 9px;
+    font-size:10px;
   }
 
   .summary-values strong {
@@ -399,7 +399,7 @@
   .summary-bottom {
     padding-top: 9px;
     margin-top: 12px;
-    font-size: 9px;
+    font-size:10px;
   }
 
   /* Sensor monitoring */

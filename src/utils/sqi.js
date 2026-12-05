@@ -399,18 +399,38 @@ export function buildSqiHistoryFromReadings(historyByType, labCarbon = null) {
 }
 
 /**
- * Computes average SQI and delta vs Control for each treatment group.
+ * Computes average SQI and delta vs Control for each treatment in a backend Experiment.
  */
-export function computeTreatmentComparison(plotItems, assignments) {
-  const groups = DEFAULT_TREATMENTS.map((treatment) => {
-    const matchedPlots = plotItems.filter((p) => (assignments[p.plotId] || "control") === treatment.id);
-    const scored = matchedPlots.filter((p) => p.evaluation.score != null);
+export function computeExperimentTreatmentComparison(plotItems, experiment) {
+  if (!experiment?.treatments?.length) return [];
+  const evalByPlot = new Map(plotItems.map((p) => [p.plotId, p.evaluation]));
+  const apps = experiment.applications || [];
+
+  const toneFor = (t) => {
+    if (t.control) return "gray";
+    if (t.amendmentType === "COMPOST") return "blue";
+    if (t.amendmentType === "MIXED") return "amber";
+    return "green";
+  };
+
+  const groups = experiment.treatments.map((t) => {
+    const matchedApps = apps.filter((a) => a.treatmentId === t.treatmentId);
+    const scored = matchedApps
+      .map((a) => evalByPlot.get(a.plotId)?.score)
+      .filter((s) => s != null);
     const avgScore = scored.length
-      ? Math.round(scored.reduce((s, p) => s + p.evaluation.score, 0) / scored.length)
+      ? Math.round(scored.reduce((a, b) => a + b, 0) / scored.length)
       : null;
+    const subtitle = t.biocharDoseValue != null
+      ? `${t.biocharDoseValue} ${t.biocharDoseUnit || ""}`.trim()
+      : (t.control ? "No amendment" : t.amendmentType);
     return {
-      ...treatment,
-      plots: matchedPlots.length,
+      id: t.treatmentId,
+      name: `${t.code} · ${t.name}`,
+      subtitle,
+      isControl: Boolean(t.control),
+      tone: toneFor(t),
+      plots: matchedApps.length,
       activePlots: scored.length,
       score: avgScore,
     };

@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import Icon from "../components/Icon";
 import { Intro, PageFooter } from "../components/Shared";
+import { getExperiments } from "../services/experiments";
 import { getPlotReadingHistory, getSiteLatestReadings } from "../services/readings";
 import {
-  DEFAULT_TREATMENTS,
   SQI_SCALES,
   aggregateGardenSqi,
   buildSqiHistoryFromReadings,
-  computeTreatmentComparison,
+  computeExperimentTreatmentComparison,
   evaluatePlotSqi,
 } from "../utils/sqi";
 import "../styles/soil-health.css";
@@ -165,11 +165,11 @@ function ScoreHistory({ period, onPeriodChange, liveSeries }) {
 export default function SoilHealth() {
   const { gardenId } = useParams();
   const [period, setPeriod] = useState("24 hours");
-  const [season, setSeason] = useState("Autumn 2026");
   const [selectedPlotId, setSelectedPlotId] = useState("ALL");
   const [siteReadings, setSiteReadings] = useState([]);
   const [historySeries, setHistorySeries] = useState([]);
-  const [editingTreatments, setEditingTreatments] = useState(false);
+  const [experiments, setExperiments] = useState([]);
+  const [selectedExpId, setSelectedExpId] = useState("");
 
   const garden = useMemo(() => {
     try {
@@ -186,13 +186,8 @@ export default function SoilHealth() {
   const gardenName = garden?.name || "Selected garden";
 
   const labCarbonStorageKey = siteId ? `soilMonitorLabCarbon:${siteId}` : null;
-  const treatmentStorageKey = siteId ? `soilMonitorTreatments:${siteId}:${season}` : null;
-
   const [labCarbonByPlot, setLabCarbonByPlot] = useState(() =>
     labCarbonStorageKey ? loadJson(labCarbonStorageKey, {}) : {}
-  );
-  const [treatmentByPlot, setTreatmentByPlot] = useState(() =>
-    treatmentStorageKey ? loadJson(treatmentStorageKey, {}) : {}
   );
 
   useEffect(() => {
@@ -200,8 +195,28 @@ export default function SoilHealth() {
   }, [labCarbonStorageKey]);
 
   useEffect(() => {
-    if (treatmentStorageKey) setTreatmentByPlot(loadJson(treatmentStorageKey, {}));
-  }, [treatmentStorageKey]);
+    if (!siteId) {
+      setExperiments([]);
+      setSelectedExpId("");
+      return undefined;
+    }
+    let active = true;
+    getExperiments(siteId)
+      .then((rows) => {
+        if (!active) return;
+        const list = Array.isArray(rows) ? rows : [];
+        setExperiments(list);
+        setSelectedExpId((prev) => {
+          if (prev && list.some((e) => e.experimentId === prev)) return prev;
+          const activeExp = list.find((e) => e.status === "ACTIVE");
+          return activeExp?.experimentId || list[0]?.experimentId || "";
+        });
+      })
+      .catch(() => {
+        if (active) setExperiments([]);
+      });
+    return () => { active = false; };
+  }, [siteId]);
 
   const loadLatest = useCallback(async () => {
     if (!siteId) return;
@@ -216,7 +231,7 @@ export default function SoilHealth() {
   useEffect(() => {
     void loadLatest();
     if (!siteId) return undefined;
-    const timer = setInterval(() => { void loadLatest(); }, 15000);
+    const timer = setInterval(() => { void loadLatest(); }, 12000);
     return () => clearInterval(timer);
   }, [siteId, loadLatest]);
 
@@ -281,26 +296,28 @@ export default function SoilHealth() {
     );
   }, [selectedPlotEntry, hasAnyLivePlot, plotEvaluations]);
 
+  const selectedExperiment = useMemo(
+    () => experiments.find((e) => e.experimentId === selectedExpId) || null,
+    [experiments, selectedExpId]
+  );
+
+  const currentGrowthStage = selectedExperiment?.growthStages?.length
+    ? selectedExperiment.growthStages[selectedExperiment.growthStages.length - 1]
+    : null;
+
   const isLiveView = selectedPlotEntry ? selectedPlotEntry.evaluation.score != null : hasAnyLivePlot;
 
+  const hasLiveExperimentTreatments = Boolean(selectedExperiment?.treatments?.length);
   const treatmentResults = useMemo(() => {
-    if (!hasAnyLivePlot) return DEMO_TREATMENTS;
-    return computeTreatmentComparison(plotEvaluations, treatmentByPlot);
-  }, [hasAnyLivePlot, plotEvaluations, treatmentByPlot]);
+    if (!hasLiveExperimentTreatments) return DEMO_TREATMENTS;
+    return computeExperimentTreatmentComparison(plotEvaluations, selectedExperiment);
+  }, [hasLiveExperimentTreatments, plotEvaluations, selectedExperiment]);
 
   const bestTreatment = useMemo(() => {
     const scored = treatmentResults.filter((t) => t.score != null);
     if (!scored.length) return null;
     return [...scored].sort((a, b) => b.score - a.score)[0];
   }, [treatmentResults]);
-
-  function updatePlotTreatment(plotId, treatmentId) {
-    const next = { ...treatmentByPlot, [plotId]: treatmentId };
-    setTreatmentByPlot(next);
-    if (treatmentStorageKey) {
-      localStorage.setItem(treatmentStorageKey, JSON.stringify(next));
-    }
-  }
 
   function updatePlotLabCarbon(plotId, value) {
     const next = { ...labCarbonByPlot, [plotId]: value };
@@ -356,8 +373,8 @@ export default function SoilHealth() {
       {selectedPlotId === "ALL" && plotEvaluations.length > 0 && (
         <section className="sqi-plot-strip" aria-label="Per-plot SQI overview">
           {plotEvaluations.map((plot) => {
-            const treatmentId = treatmentByPlot[plot.plotId] || "control";
-            const treatment = DEFAULT_TREATMENTS.find((t) => t.id === treatmentId);
+            const app = (selectedExperiment?.applications || []).find((a) => a.plotId === plot.plotId);
+            const treatmentLabel = app ? `${app.treatmentCode} · ${app.treatmentName}` : "Unassigned";
             return (
               <button
                 type="button"
@@ -367,7 +384,7 @@ export default function SoilHealth() {
               >
                 <div className="sqi-plot-card-top">
                   <strong>{plot.plotName}</strong>
-                  <span className="sqi-plot-pill">{treatment?.name || "Control"}</span>
+                  <span className="sqi-plot-pill">{treatmentLabel}</span>
                 </div>
                 <div className="sqi-plot-card-score">
                   <b>{plot.evaluation.score ?? "—"}</b>
@@ -532,45 +549,29 @@ export default function SoilHealth() {
           <div>
             <span className="sqi-eyebrow">EXPERIMENT COMPARISON</span>
             <h3>SQI by treatment</h3>
-            <p>Compare the average soil health score across treatment groups assigned to your plots.</p>
+            <p>
+              {selectedExperiment
+                ? `${selectedExperiment.name} · ${selectedExperiment.cropSeason}${currentGrowthStage ? ` · Stage: ${currentGrowthStage.stageName}` : ""}`
+                : "Compare the average soil health score across treatment groups assigned to your plots."}
+            </p>
           </div>
           <div className="sqi-treatment-actions">
-            {plotEvaluations.length > 0 && (
-              <button
-                type="button"
-                className="sqi-assign-toggle"
-                onClick={() => setEditingTreatments((v) => !v)}
-              >
-                {editingTreatments ? "Done assigning" : "Assign treatments"}
-              </button>
+            {siteId && (
+              <Link className="sqi-assign-toggle" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }} to={`/garden/${siteId}/experiments`}>
+                Manage experiment →
+              </Link>
             )}
-            <select aria-label="Select crop season" value={season} onChange={(event) => setSeason(event.target.value)}>
-              <option value="Autumn 2026">Autumn 2026</option>
-              <option value="Spring 2026">Spring 2026</option>
-            </select>
+            {experiments.length > 0 && (
+              <select aria-label="Select experiment" value={selectedExpId} onChange={(event) => setSelectedExpId(event.target.value)}>
+                {experiments.map((exp) => (
+                  <option key={exp.experimentId} value={exp.experimentId}>
+                    {exp.name} · {exp.cropSeason}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
         </div>
-
-        {editingTreatments && plotEvaluations.length > 0 && (
-          <div className="sqi-treatment-editor">
-            {plotEvaluations.map((plot) => (
-              <label key={plot.plotId} className="sqi-treatment-assign-row">
-                <span>
-                  <strong>{plot.plotName}</strong>
-                  <small>{plot.evaluation.score != null ? `SQI ${plot.evaluation.score}` : "No active sensor"}</small>
-                </span>
-                <select
-                  value={treatmentByPlot[plot.plotId] || "control"}
-                  onChange={(event) => updatePlotTreatment(plot.plotId, event.target.value)}
-                >
-                  {DEFAULT_TREATMENTS.map((t) => (
-                    <option key={t.id} value={t.id}>{t.name} ({t.subtitle})</option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </div>
-        )}
 
         <div className="sqi-treatment-chart">
           {treatmentResults.map((item) => (
@@ -593,7 +594,6 @@ export default function SoilHealth() {
                 </span>
                 <strong>{item.delta}</strong>
               </div>
-              
             </article>
           ))}
         </div>
@@ -605,14 +605,14 @@ export default function SoilHealth() {
               <>
                 <strong>{bestTreatment.name} has the highest average SQI ({bestTreatment.score}/100).</strong>{" "}
                 {bestTreatment.isControl
-                  ? "Assign plots to Compost or Biochar treatments to compare improvement against Control."
-                  : `Currently ${bestTreatment.delta === "—" ? "leading" : `${bestTreatment.delta} points vs Control`} in ${season}.`}
+                  ? "Assign plots to Compost or Biochar treatments in Experiments to compare improvement against Control."
+                  : `Currently ${bestTreatment.delta === "—" ? "leading" : `${bestTreatment.delta} points vs Control`}${selectedExperiment ? ` in ${selectedExperiment.cropSeason}` : ""}.`}
               </>
             ) : (
-              <>Connect active sensors to plots and assign treatments to compare soil health outcomes.</>
+              <>Create an experiment, add treatments and assign plots with active sensors to compare soil health outcomes.</>
             )}
           </p>
-          <small>{hasAnyLivePlot ? "Live comparison" : "Illustrative comparison"}</small>
+          <small>{hasLiveExperimentTreatments ? "Live comparison" : "Illustrative comparison"}</small>
         </div>
       </section>
 

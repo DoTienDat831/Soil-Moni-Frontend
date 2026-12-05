@@ -72,7 +72,7 @@ export default function GardenMap() {
   useEffect(() => {
     void loadSiteReadings();
     if (!garden?.id || !UUID_PATTERN.test(garden.id)) return undefined;
-    const timer = setInterval(() => { void loadSiteReadings(); }, 10000);
+    const timer = setInterval(() => { void loadSiteReadings(); }, 120000);
     return () => clearInterval(timer);
   }, [garden?.id, loadSiteReadings]);
 

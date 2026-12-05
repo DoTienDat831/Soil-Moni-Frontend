@@ -25,7 +25,7 @@
 .GardenName small { color:#82938a;font-size:10px;font-weight:500; }
 .GardenName.garden-home-collapsed { align-items:center;justify-content:center;min-height:42px;margin:22px 0 8px;padding:8px 0; }
 .sidebar-gardens { margin-top:18px;display:flex;flex-direction:column;gap:5px; }
-.sidebar-gardens-heading { display:flex;align-items:center;justify-content:space-between;padding:0 10px 6px;color:#85958d;font-size:9px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase; }
+.sidebar-gardens-heading { display:flex;align-items:center;justify-content:space-between;padding:0 10px 6px;color:#85958d;font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase; }
 .sidebar-gardens-heading button { width:24px;height:24px;border:0;border-radius:7px;background:#edf5ef;color:var(--green);font-size:17px;line-height:1; }
 .sidebar-garden-link { min-height:38px;display:flex;align-items:center;gap:9px;padding:0 10px;border-radius:9px;color:#61766a;font-size:11px;text-decoration:none;white-space:nowrap;overflow:hidden; }
 .sidebar-garden-link:hover { background:#edf5ef;color:var(--green); }
@@ -55,7 +55,7 @@
 .nav-section-label {
   margin: 44px 0 8px;
   color: #85958d;
-  font-size: 9px;
+  font-size:10px;
   font-weight: 700;
   letter-spacing: 1.35px;
   text-transform: uppercase;
@@ -158,10 +158,10 @@
 }
 
 .sidebar-user span:not(.avatar) {
-  font-size: 9px;
+  font-size:10px;
   color: #85958d;
 }
-.sidebar-user .sidebar-plan-label { display:inline-flex; width:max-content; margin-top:5px; padding:3px 7px; border-radius:10px; color:#43805a; background:#edf6ef; font-size:8px; font-weight:700; }
+.sidebar-user .sidebar-plan-label { display:inline-flex; width:max-content; margin-top:5px; padding:3px 7px; border-radius:10px; color:#43805a; background:#edf6ef; font-size:10px; font-weight:700; }
 
 .sidebar::-webkit-scrollbar {
   width: 7px;
@@ -330,7 +330,7 @@
   margin: 44px 0 8px;
   padding: 0;
   color: #85958d;
-  font-size: 9px;
+  font-size:10px;
   font-weight: 700;
   letter-spacing: 1.35px;
   text-transform: uppercase;
@@ -535,7 +535,7 @@
 
   .nav-section-label {
     margin: 48px 0 9px;
-    font-size: 9px;
+    font-size:10px;
   }
 
   .side-nav {

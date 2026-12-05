@@ -1,113 +1,698 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
-import Icon from "../components/Icon";
+import {
+  AlertCircle,
+  ArrowRight,
+  BarChart3,
+  CheckCircle2,
+  DollarSign,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Layers,
+  Leaf,
+  Printer,
+  Radio,
+  RefreshCw,
+  Sprout,
+  TrendingUp,
+} from "lucide-react";
 import { Intro, PageFooter } from "../components/Shared";
+import { getExperiments } from "../services/experiments";
+import {
+  downloadReportFile,
+  generateReport,
+  getEconomicResults,
+  getReportingSummary,
+  getReports,
+} from "../services/reporting";
 import "../styles/dashboard.css";
 
-const alerts = [
-  { level: "High", title: "Moisture below target", detail: "Plot 04 · Raised bed D", value: "28%", action: "Review irrigation", icon: "droplet" },
-  { level: "Medium", title: "pH trending upward", detail: "Plot 02 · Raised bed B", value: "7.2 pH", action: "View trend", icon: "flask" },
-  { level: "Low", title: "Node battery is low", detail: "Sensor Node 03 · Plot 06", value: "18%", action: "Check device", icon: "radio" },
+const UUID_PATTERN = /^[\da-f-]{36}$/i;
+
+const PILLAR_TABS = [
+  { id: "technical", label: "Technical", category: "TECHNICAL" },
+  { id: "economic", label: "Economic", category: "ECONOMIC" },
+  { id: "environmental", label: "Environmental", category: "ENVIRONMENTAL" },
 ];
 
-const nodes = [
-  { name: "Sensor Node 01", plot: "Plots 01–02", status: "Online", battery: "92%", signal: "Strong" },
-  { name: "Sensor Node 02", plot: "Plots 03–04", status: "Online", battery: "76%", signal: "Strong" },
-  { name: "Sensor Node 03", plot: "Plots 05–06", status: "Warning", battery: "18%", signal: "Fair" },
-];
-
-const parameters = [
-  { name: "pH", value: "6.4", unit: "", range: "5.8–7.0", fill: 68, tone: "green" },
-  { name: "Electrical conductivity", value: "1.2", unit: "mS/cm", range: "0.8–1.8", fill: 55, tone: "blue" },
-  { name: "Soil moisture", value: "58", unit: "%", range: "40–70%", fill: 58, tone: "teal" },
-  { name: "N · P · K", value: "42 · 18 · 96", unit: "mg/kg", range: "Within target", fill: 74, tone: "amber" },
-];
-
-function Sparkline() {
-  return <svg className="dashboard-sparkline" viewBox="0 0 520 130" preserveAspectRatio="none" role="img" aria-label="Soil quality index trend over seven days">
-    <defs><linearGradient id="sqi-area" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#73a77d" stopOpacity=".22"/><stop offset="1" stopColor="#73a77d" stopOpacity="0"/></linearGradient></defs>
-    {[24, 54, 84, 114].map((y) => <line key={y} x1="0" x2="520" y1={y} y2={y} className="dashboard-chart-grid" />)}
-    <path d="M0 82 C35 79 43 62 76 68 S115 76 148 57 S195 61 224 51 S265 67 299 45 S346 56 372 39 S424 50 449 30 S489 40 520 22 L520 130 L0 130Z" className="dashboard-chart-area" />
-    <path d="M0 82 C35 79 43 62 76 68 S115 76 148 57 S195 61 224 51 S265 67 299 45 S346 56 372 39 S424 50 449 30 S489 40 520 22" className="dashboard-chart-line" />
-    <circle cx="520" cy="22" r="4" className="dashboard-chart-dot" />
-  </svg>;
+function findKpi(list, code) {
+  if (!Array.isArray(list)) return null;
+  return list.find((item) => item.kpiCode === code) || null;
 }
 
-function HealthScore({ gardenId }) {
-  return <section className="panel dashboard-sqi-card">
-    <div className="dashboard-panel-heading"><div><span className="dashboard-eyebrow">SOIL QUALITY INDEX</span><h3>Overall soil health</h3></div><Link className="dashboard-text-link" to={`/garden/${gardenId}/health`}>Details <Icon name="arrow" size={14}/></Link></div>
-    <div className="dashboard-sqi-main">
-      <div className="dashboard-sqi-ring" aria-label="Soil quality index 72 out of 100"><div><strong>72</strong><span>/ 100</span></div></div>
-      <div className="dashboard-sqi-copy"><span className="dashboard-state-pill"><i/>Good condition</span><p>Soil is supporting healthy growth. A few plots may need attention.</p><span className="dashboard-sqi-change"><Icon name="chart" size={14}/> +4 points <small>vs. previous 7 days</small></span></div>
-    </div>
-    <div className="dashboard-sqi-foot"><span>Needs attention <b>0–49</b></span><span>Fair <b>50–69</b></span><span className="current"><i/>Good <b>70–84</b></span><span>Excellent <b>85–100</b></span></div>
-  </section>;
+function getSqiTier(score) {
+  if (score == null || Number.isNaN(Number(score))) {
+    return {
+      key: "none",
+      label: "Chưa có dữ liệu",
+      pillClass: "dash-pill",
+      description: "Chưa có bản ghi cảm biến hợp lệ trong phạm vi đang chọn.",
+      color: "#9db0a4",
+    };
+  }
+  const n = Number(score);
+  if (n >= 85) {
+    return {
+      key: "excellent",
+      label: "Rất tốt (Excellent)",
+      pillClass: "dash-pill dash-pill-green",
+      description: "Chất lượng đất đạt mức tối ưu, các chỉ số pH, ẩm độ và dữ liệu cảm biến ổn định.",
+      color: "#247750",
+    };
+  }
+  if (n >= 70) {
+    return {
+      key: "good",
+      label: "Tốt (Good)",
+      pillClass: "dash-pill dash-pill-green",
+      description: "Đất đang hỗ trợ cây trồng phát triển tốt; tiếp tục duy trì lịch tưới và theo dõi.",
+      color: "#3f8d5f",
+    };
+  }
+  if (n >= 50) {
+    return {
+      key: "fair",
+      label: "Trung bình (Fair)",
+      pillClass: "dash-pill dash-pill-amber",
+      description: "Một số chỉ số đất đang lệch ngưỡng tối ưu, nên kiểm tra thêm ở tab Soil Health.",
+      color: "#c58a2d",
+    };
+  }
+  return {
+    key: "attention",
+    label: "Cần chú ý (Low)",
+    pillClass: "dash-pill dash-pill-danger",
+    description: "Chất lượng đất thấp, cần rà soát tưới tiêu, độ pH hoặc bổ sung biochar.",
+    color: "#b53f3a",
+  };
 }
 
-function TrendPanel() {
-  return <section className="panel dashboard-trend-card">
-    <div className="dashboard-panel-heading"><div><span className="dashboard-eyebrow">FIELD TREND</span><h3>SQI over time</h3></div><select aria-label="Select trend period" defaultValue="7 days"><option>7 days</option><option>30 days</option><option>This season</option></select></div>
-    <div className="dashboard-trend-summary"><strong>72</strong><span>Current score</span><span className="dashboard-trend-positive">↗ 5.9%</span></div>
-    <div className="dashboard-chart-wrap"><div className="dashboard-y-axis"><span>100</span><span>75</span><span>50</span><span>25</span></div><Sparkline/></div>
-    <div className="dashboard-x-axis"><span>Nov 18</span><span>Nov 20</span><span>Nov 22</span><span>Nov 24</span></div>
-  </section>;
+function formatMoney(value, currency = "USD") {
+  if (value == null || Number.isNaN(Number(value))) return "—";
+  const num = Number(value);
+  if (currency === "VND") return `${num.toLocaleString("vi-VN")} ₫`;
+  return `$${num.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 }
 
-function SensorPanel() {
-  return <section className="panel dashboard-sensor-card">
-    <div className="dashboard-panel-heading"><div><span className="dashboard-eyebrow">HARDWARE</span><h3>Sensor network</h3></div><Link className="dashboard-text-link" to="/sensors">View monitoring <Icon name="arrow" size={14}/></Link></div>
-    <div className="dashboard-network-summary"><div><span className="network-gateway-icon"><Icon name="wifi" size={19}/></span><div><strong>Gateway GW-01</strong><small>Last seen 12 seconds ago</small></div></div><span className="dashboard-status status-online"><i/>Online</span></div>
-    <div className="dashboard-node-list">{nodes.map((node) => <div className="dashboard-node-row" key={node.name}><span className="dashboard-node-icon"><Icon name="radio" size={17}/></span><div className="dashboard-node-name"><strong>{node.name}</strong><small>{node.plot} · {node.signal} signal</small></div><span className={`dashboard-status ${node.status === "Online" ? "status-online" : "status-warning"}`}><i/>{node.status}</span><span className="dashboard-battery">{node.battery}</span></div>)}</div>
-    <div className="dashboard-network-foot"><span><i/> 2 of 3 nodes online</span><span>Last sync 10:42 AM</span></div>
-  </section>;
+function formatBytes(bytes) {
+  if (!bytes) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function DataModelPanel() {
-  return <section className="panel dashboard-data-card">
-    <div className="dashboard-panel-heading"><div><span className="dashboard-eyebrow">PIPELINE HEALTH</span><h3>Data &amp; model status</h3></div><span className="dashboard-updated"><i/>Live demo</span></div>
-    <div className="dashboard-validity"><div className="dashboard-validity-top"><div><span>Valid data received</span><strong>96.8<small>%</small></strong></div><span className="dashboard-quality-chip">Good quality</span></div><div className="dashboard-progress"><i/></div><div className="dashboard-validity-foot"><span>1,452 valid readings</span><span>48 flagged for review</span></div></div>
-    <div className="dashboard-model"><span className="dashboard-model-icon"><Icon name="chart" size={18}/></span><div><small>ACTIVE SOIL HEALTH MODEL</small><strong>SoilSense Classifier <span>v1.4.2</span></strong><p>Classification · Updated Nov 21, 2026</p></div><span className="dashboard-model-status"><i/>Active</span></div>
-  </section>;
-}
-
-function AlertsPanel() {
-  return <section className="panel dashboard-alerts-card">
-    <div className="dashboard-panel-heading"><div><span className="dashboard-eyebrow">REQUIRES ATTENTION</span><h3>Active alerts <span className="dashboard-alert-count">3</span></h3></div><button className="dashboard-text-link dashboard-clear-button" type="button">View all alerts <Icon name="arrow" size={14}/></button></div>
-    <div className="dashboard-alert-list">{alerts.map((alert) => <article className={`dashboard-alert-row alert-${alert.level.toLowerCase()}`} key={alert.title}><span className="dashboard-alert-icon"><Icon name={alert.icon} size={17}/></span><div className="dashboard-alert-copy"><div><strong>{alert.title}</strong><span className={`dashboard-severity severity-${alert.level.toLowerCase()}`}>{alert.level}</span></div><p>{alert.detail}</p><small>Recommended: {alert.action.toLowerCase()}</small></div><b className="dashboard-alert-value">{alert.value}</b></article>)}</div>
-    <div className="dashboard-alert-footer"><Icon name="clock" size={14}/> Updated just now <span>·</span> Sample alerts for layout preview</div>
-  </section>;
-}
-
-function ParameterPanel() {
-  return <section className="panel dashboard-parameters-card">
-    <div className="dashboard-panel-heading"><div><span className="dashboard-eyebrow">LATEST FIELD AVERAGES</span><h3>Soil indicators</h3></div><Link className="dashboard-text-link" to="/analytics">Explore analytics <Icon name="arrow" size={14}/></Link></div>
-    <div className="dashboard-parameter-list">{parameters.map((parameter) => <div className="dashboard-parameter" key={parameter.name}><div className="dashboard-parameter-top"><span>{parameter.name}</span><strong>{parameter.value}<small> {parameter.unit}</small></strong></div><div className="dashboard-parameter-track"><i className={`tone-${parameter.tone}`} style={{width: `${parameter.fill}%`}}/></div><div className="dashboard-parameter-foot"><span>Target {parameter.range}</span><span className="parameter-good"><i/>In range</span></div></div>)}</div>
-    <p className="dashboard-footnote"><Icon name="info" size={13}/> Aggregated across 8 plots · Last 24 hours</p>
-  </section>;
+function reportTone(category) {
+  if (category === "ECONOMIC") return { cls: "is-blue", Icon: DollarSign };
+  if (category === "ENVIRONMENTAL") return { cls: "is-teal", Icon: Leaf };
+  if (category === "FULL_SEASON") return { cls: "is-amber", Icon: Layers };
+  return { cls: "", Icon: BarChart3 };
 }
 
 export default function Overview() {
   const { gardenId } = useParams();
-  let garden = null;
-  try {
-    garden = JSON.parse(sessionStorage.getItem("soilMonitorActiveGarden") || "null");
-    if (garden?.id !== gardenId) garden = null;
-  } catch { garden = null; }
-  const gardenName = garden?.name || "Greenhouse North";
-  const plotCount = garden?.slots || 8;
-  return <div className="dashboard-overview">
-    <Intro title="Field overview" subtitle="Soil health, sensor connectivity and data pipeline at a glance." right="Updated just now"/>
-    <div className="dashboard-welcome-row"><div><span className="dashboard-eyebrow">TUESDAY, NOVEMBER 24, 2026</span><h2>Your field is looking healthy.</h2><p>Here’s what’s happening across {gardenName} · {plotCount} plots.</p></div><Link className="dashboard-outline-button" to="/overview"><Icon name="grid" size={16}/> All gardens</Link></div>
-    <div className="dashboard-kpi-grid">
-      <div className="panel dashboard-kpi dashboard-kpi-sqi"><span className="dashboard-kpi-icon"><Icon name="sprout" size={18}/></span><div className="dashboard-kpi-label">Soil Quality Index</div><strong>72<span>/100</span></strong><div className="dashboard-kpi-meta"><span className="dashboard-kpi-positive">↗ 4 pts</span><span>Good condition</span></div><div className="dashboard-kpi-bar"><i/></div></div>
-      <div className="panel dashboard-kpi"><span className="dashboard-kpi-icon"><Icon name="radio" size={18}/></span><div className="dashboard-kpi-label">Sensor Nodes</div><strong>2<span className="dashboard-kpi-suffix">/3 online</span></strong><div className="dashboard-kpi-meta"><span className="dashboard-kpi-warning">1 needs attention</span></div><div className="dashboard-kpi-bar bar-orange"><i/></div></div>
-      <div className="panel dashboard-kpi"><span className="dashboard-kpi-icon"><Icon name="wifi" size={18}/></span><div className="dashboard-kpi-label">Gateway</div><strong className="dashboard-kpi-word">Online</strong><div className="dashboard-kpi-meta"><span>GW-01 · 12s ago</span></div><div className="dashboard-kpi-connection"><i/> Stable connection</div></div>
-      <div className="panel dashboard-kpi"><span className="dashboard-kpi-icon"><Icon name="checkCircle" size={18}/></span><div className="dashboard-kpi-label">Valid readings</div><strong>96.8<span>%</span></strong><div className="dashboard-kpi-meta"><span>1,452 valid · 48 flagged</span></div><div className="dashboard-kpi-bar bar-blue"><i/></div></div>
-      <div className="panel dashboard-kpi"><span className="dashboard-kpi-icon"><Icon name="chart" size={18}/></span><div className="dashboard-kpi-label">Health model</div><strong className="dashboard-kpi-word">Active</strong><div className="dashboard-kpi-meta"><span>SoilSense v1.4.2</span></div><div className="dashboard-kpi-connection"><i/> Last inference 10:42 AM</div></div>
+
+  const [experiments, setExperiments] = useState([]);
+  const [selectedExpId, setSelectedExpId] = useState("");
+  const [selectedTreatmentId, setSelectedTreatmentId] = useState("");
+
+  const [summary, setSummary] = useState(null);
+  const [economicRows, setEconomicRows] = useState([]);
+  const [reports, setReports] = useState([]);
+  const [activePillar, setActivePillar] = useState("technical");
+
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+
+  const garden = useMemo(() => {
+    try {
+      const value = JSON.parse(sessionStorage.getItem("soilMonitorActiveGarden") || "null");
+      return value && (!gardenId || value.id === gardenId) ? value : null;
+    } catch {
+      return null;
+    }
+  }, [gardenId]);
+
+  const siteId =
+    gardenId && UUID_PATTERN.test(gardenId)
+      ? gardenId
+      : garden?.id && UUID_PATTERN.test(garden.id)
+        ? garden.id
+        : null;
+
+  const selectedExperiment = useMemo(
+    () => experiments.find((exp) => exp.experimentId === selectedExpId) || null,
+    [experiments, selectedExpId]
+  );
+
+  const loadDashboard = useCallback(
+    async (expId, treatmentId) => {
+      if (!siteId) {
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      setError("");
+      try {
+        const [summaryData, reportRows, econData] = await Promise.all([
+          getReportingSummary(siteId, expId || null, treatmentId || null),
+          getReports(siteId),
+          expId ? getEconomicResults(expId).catch(() => []) : Promise.resolve([]),
+        ]);
+        setSummary(summaryData);
+        setReports(Array.isArray(reportRows) ? reportRows : []);
+        setEconomicRows(Array.isArray(econData) ? econData : []);
+      } catch (err) {
+        setError(err.message || "Không thể tải dữ liệu Dashboard từ schema reporting.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [siteId]
+  );
+
+  useEffect(() => {
+    if (!siteId) {
+      setLoading(false);
+      return undefined;
+    }
+    let active = true;
+    getExperiments(siteId)
+      .then((rows) => {
+        if (!active) return;
+        const list = Array.isArray(rows) ? rows : [];
+        setExperiments(list);
+        const defaultExp = list.find((e) => e.status === "ACTIVE") || list[0];
+        setSelectedExpId(defaultExp?.experimentId || "");
+      })
+      .catch(() => {
+        if (active) setExperiments([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [siteId]);
+
+  useEffect(() => {
+    void loadDashboard(selectedExpId, selectedTreatmentId);
+  }, [loadDashboard, selectedExpId, selectedTreatmentId]);
+
+  async function handleQuickExport(category, format) {
+    if (!siteId) return;
+    setBusy(true);
+    setError("");
+    try {
+      const created = await generateReport(siteId, {
+        experimentId: selectedExpId || null,
+        treatmentId: selectedTreatmentId || null,
+        category,
+        format,
+      });
+      setReports((prev) => [created, ...prev]);
+      setNotice(`Đã tạo nhanh báo cáo "${created.title}" (${created.format}).`);
+      window.setTimeout(() => setNotice(""), 4000);
+      await downloadReportFile(created);
+    } catch (err) {
+      setError(err.message || "Không thể xuất báo cáo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDownload(report) {
+    setError("");
+    try {
+      await downloadReportFile(report);
+    } catch (err) {
+      setError(err.message || "Không thể tải tệp báo cáo.");
+    }
+  }
+
+  const sqiKpi = findKpi(summary?.technical, "MEAN_SQI");
+  const yieldKpi = findKpi(summary?.technical, "CROP_YIELD");
+  const netReturnKpi = findKpi(summary?.economic, "NET_RETURN");
+  const carbonKpi = findKpi(summary?.environmental, "CARBON_STORED");
+
+  const sqiScore = sqiKpi?.metricValue != null ? Math.max(0, Math.min(100, Number(sqiKpi.metricValue))) : null;
+  const sqiTier = getSqiTier(sqiScore);
+  const sqiDeg = sqiScore == null ? 0 : Math.round((sqiScore / 100) * 360);
+
+  const plotCount = summary?.plotCount ?? garden?.slots ?? 0;
+  const activePlots = summary?.activeSensorPlots ?? 0;
+  const sensorCoveragePct = plotCount > 0 ? Math.round((activePlots / plotCount) * 100) : 0;
+
+  const activeKpis = summary?.[activePillar] || [];
+  const activePillarMeta = PILLAR_TABS.find((t) => t.id === activePillar) || PILLAR_TABS[0];
+
+  const maxAbsReturn = useMemo(() => {
+    const vals = economicRows
+      .map((r) => Math.abs(Number(r.netReturnPerHa || 0)))
+      .filter((n) => !Number.isNaN(n));
+    return Math.max(1, ...vals);
+  }, [economicRows]);
+
+  const recentReports = reports.slice(0, 5);
+  const gardenBase = `/garden/${siteId || gardenId || ""}`;
+
+  return (
+    <div className="dash-page">
+      <Intro
+        title="Dashboard"
+        right={summary ? `${activePlots}/${plotCount} ô đất đang đo` : "Reporting Overview"}
+      />
+
+      {/* 1. Scope & Quick Export Toolbar */}
+      <section className="dash-card dash-toolbar">
+        <div className="dash-toolbar-top">
+          <div className="dash-hero">
+            <span className="dash-eyebrow">
+              <BarChart3 size={12} /> Reporting Dashboard
+            </span>
+            <h2>
+              {summary?.siteName || garden?.name || "Garden Overview"} · {summary?.cropSeason || "All seasons"}
+            </h2>
+            <p>
+              Phạm vi đang hiển thị: <strong>{summary?.modelLabel || "All models"}</strong> ({plotCount} ô đất, {activePlots} cảm biến hoạt động).
+            </p>
+          </div>
+
+          <div className="dash-toolbar-actions">
+            <Link className="dash-btn" to="/overview">
+              Tất cả khu vườn
+            </Link>
+            <button
+              type="button"
+              className="dash-btn dash-btn-soft"
+              onClick={() => handleQuickExport("FULL_SEASON", "PDF")}
+              disabled={busy || !siteId}
+            >
+              <Printer size={13} />
+              Xuất nhanh PDF
+            </button>
+            <Link className="dash-btn dash-btn-primary" to={`${gardenBase}/reports`}>
+              Mở Reports Studio <ArrowRight size={13} />
+            </Link>
+          </div>
+        </div>
+
+        <div className="dash-scope-row">
+          <label className="dash-field">
+            <span>Thí nghiệm / Mùa vụ</span>
+            <select
+              className="dash-select"
+              value={selectedExpId}
+              onChange={(e) => {
+                setSelectedExpId(e.target.value);
+                setSelectedTreatmentId("");
+              }}
+            >
+              <option value="">Toàn bộ mùa vụ (Garden-wide)</option>
+              {experiments.map((exp) => (
+                <option key={exp.experimentId} value={exp.experimentId}>
+                  {exp.name} · {exp.cropSeason}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="dash-field">
+            <span>Nghiệm thức / Mô hình</span>
+            <select
+              className="dash-select"
+              value={selectedTreatmentId}
+              onChange={(e) => setSelectedTreatmentId(e.target.value)}
+              disabled={!selectedExperiment}
+            >
+              <option value="">Tất cả nghiệm thức</option>
+              {(selectedExperiment?.treatments || []).map((t) => (
+                <option key={t.treatmentId} value={t.treatmentId}>
+                  {t.code} · {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div className="dash-scope-meta">
+            <span className="dash-pill dash-pill-green">
+              <span className="dash-live-dot" />
+              {loading
+                ? "Đang tổng hợp..."
+                : summary?.computedAt
+                  ? `Cập nhật ${new Date(summary.computedAt).toLocaleTimeString()}`
+                  : "Live reporting"}
+            </span>
+            <button
+              type="button"
+              className="dash-btn dash-btn-icon"
+              onClick={() => loadDashboard(selectedExpId, selectedTreatmentId)}
+              disabled={loading || !siteId}
+              title="Làm mới dữ liệu"
+              aria-label="Làm mới dữ liệu"
+            >
+              <RefreshCw size={14} className={loading ? "dash-spin" : ""} />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {notice && (
+        <div className="dash-banner dash-banner-success" role="status">
+          <CheckCircle2 size={15} />
+          <span>{notice}</span>
+        </div>
+      )}
+
+      {error && (
+        <div className="dash-banner dash-banner-error" role="alert">
+          <AlertCircle size={15} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* 2. Executive KPI Strip (5 cards from reporting.kpis) */}
+      <section className="dash-kpi-strip" aria-label="Chỉ số tổng quan">
+        <article className="dash-kpi">
+          <div className="dash-kpi-top">
+            <span className="dash-kpi-label">Mean SQI</span>
+            <span className="dash-kpi-icon is-green">
+              <Sprout size={15} />
+            </span>
+          </div>
+          <strong className="dash-kpi-val">{sqiKpi?.displayValue || "—"}</strong>
+          <span className="dash-kpi-sub">{sqiKpi?.deltaText || "Chưa có dữ liệu"}</span>
+          <div className="dash-bar">
+            <span style={{ width: `${sqiScore ?? 0}%` }} />
+          </div>
+        </article>
+
+        <article className="dash-kpi">
+          <div className="dash-kpi-top">
+            <span className="dash-kpi-label">Phủ sóng cảm biến</span>
+            <span className="dash-kpi-icon is-amber">
+              <Radio size={15} />
+            </span>
+          </div>
+          <strong className="dash-kpi-val">
+            {activePlots}/{plotCount}
+          </strong>
+          <span className="dash-kpi-sub">{sensorCoveragePct}% ô đất có node ACTIVE</span>
+          <div className="dash-bar is-amber">
+            <span style={{ width: `${sensorCoveragePct}%` }} />
+          </div>
+        </article>
+
+        <article className="dash-kpi">
+          <div className="dash-kpi-top">
+            <span className="dash-kpi-label">Năng suất (Yield)</span>
+            <span className="dash-kpi-icon is-green">
+              <TrendingUp size={15} />
+            </span>
+          </div>
+          <strong className="dash-kpi-val">{yieldKpi?.displayValue || "—"}</strong>
+          <span className="dash-kpi-sub">{yieldKpi?.deltaText || "Chưa nhập năng suất"}</span>
+          <div className="dash-bar">
+            <span style={{ width: yieldKpi?.metricValue ? "100%" : "0%" }} />
+          </div>
+        </article>
+
+        <article className="dash-kpi">
+          <div className="dash-kpi-top">
+            <span className="dash-kpi-label">Lợi nhuận ròng</span>
+            <span className="dash-kpi-icon is-blue">
+              <DollarSign size={15} />
+            </span>
+          </div>
+          <strong className="dash-kpi-val">{netReturnKpi?.displayValue || "—"}</strong>
+          <span className="dash-kpi-sub">{netReturnKpi?.deltaText || "Nhập ở mục Kinh tế"}</span>
+          <div className="dash-bar is-blue">
+            <span style={{ width: netReturnKpi?.metricValue != null ? "100%" : "0%" }} />
+          </div>
+        </article>
+
+        <article className="dash-kpi">
+          <div className="dash-kpi-top">
+            <span className="dash-kpi-label">Carbon lưu trữ</span>
+            <span className="dash-kpi-icon is-teal">
+              <Leaf size={15} />
+            </span>
+          </div>
+          <strong className="dash-kpi-val">{carbonKpi?.displayValue || "—"}</strong>
+          <span className="dash-kpi-sub">{carbonKpi?.deltaText || "0 lô biochar"}</span>
+          <div className="dash-bar is-teal">
+            <span style={{ width: Number(carbonKpi?.metricValue || 0) > 0 ? "100%" : "0%" }} />
+          </div>
+        </article>
+      </section>
+
+      {/* 3. Primary Grid: SQI Ring + 3-Pillar KPI Matrix */}
+      <section className="dash-primary-grid">
+        <article className="dash-card">
+          <div className="dash-card-head">
+            <div>
+              <span className="dash-eyebrow">Soil Quality Index</span>
+              <h3>Sức khỏe đất tổng thể</h3>
+            </div>
+            <Link className="dash-link" to={`${gardenBase}/health`}>
+              Chi tiết SQI <ArrowRight size={13} />
+            </Link>
+          </div>
+
+          <div className="dash-sqi-body">
+            <div
+              className="dash-sqi-ring"
+              style={{
+                background: `conic-gradient(${sqiTier.color} 0deg ${sqiDeg}deg, #eaf0ea ${sqiDeg}deg 360deg)`,
+              }}
+              aria-label={sqiScore != null ? `Mean SQI ${sqiScore} trên 100` : "Chưa có điểm SQI"}
+            >
+              <div className="dash-sqi-ring-inner">
+                <strong>{sqiScore != null ? Math.round(sqiScore) : "—"}</strong>
+                <span>/ 100</span>
+              </div>
+            </div>
+
+            <div className="dash-sqi-copy">
+              <span className={sqiTier.pillClass}>{sqiTier.label}</span>
+              <p>{sqiTier.description}</p>
+              <span className="dash-kpi-sub">{sqiKpi?.deltaText || "Đang chờ dữ liệu cảm biến"}</span>
+            </div>
+          </div>
+
+          <div className="dash-sqi-scale">
+            <div className={`dash-sqi-tier ${sqiTier.key === "attention" ? "is-current" : ""}`}>
+              <span>Cần chú ý</span>
+              <b>0–49</b>
+            </div>
+            <div className={`dash-sqi-tier ${sqiTier.key === "fair" ? "is-current" : ""}`}>
+              <span>Trung bình</span>
+              <b>50–69</b>
+            </div>
+            <div className={`dash-sqi-tier ${sqiTier.key === "good" ? "is-current" : ""}`}>
+              <span>Tốt</span>
+              <b>70–84</b>
+            </div>
+            <div className={`dash-sqi-tier ${sqiTier.key === "excellent" ? "is-current" : ""}`}>
+              <span>Rất tốt</span>
+              <b>85–100</b>
+            </div>
+          </div>
+        </article>
+
+        <article className="dash-card">
+          <div className="dash-card-head">
+            <div>
+              <span className="dash-eyebrow">Reporting KPIs</span>
+              <h3>Chi tiết 3 trụ cột đánh giá</h3>
+              <p>Tổng hợp trực tiếp từ bảng cảm biến, biochar và kết quả kinh tế.</p>
+            </div>
+
+            <div className="dash-matrix-tabs" role="tablist" aria-label="Chọn trụ cột KPI">
+              {PILLAR_TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activePillar === tab.id}
+                  className={`dash-matrix-tab ${activePillar === tab.id ? "is-active" : ""}`}
+                  onClick={() => setActivePillar(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="dash-matrix-grid">
+            {activeKpis.length > 0 ? (
+              activeKpis.map((kpi) => (
+                <div className="dash-matrix-item" key={kpi.kpiCode}>
+                  <span>{kpi.label}</span>
+                  <strong>{kpi.displayValue}</strong>
+                  <small>{kpi.deltaText || kpi.unit || "—"}</small>
+                </div>
+              ))
+            ) : (
+              <div className="dash-matrix-item" style={{ gridColumn: "1 / -1" }}>
+                <span>Trạng thái</span>
+                <strong>{loading ? "Đang tải..." : "—"}</strong>
+                <small>Chưa có dữ liệu KPI cho nhóm này.</small>
+              </div>
+            )}
+          </div>
+
+          <div className="dash-matrix-foot">
+            <span>
+              Xuất nhanh trụ cột <strong>{activePillarMeta.label}</strong> cho phạm vi hiện tại:
+            </span>
+            <div className="dash-toolbar-actions">
+              <button
+                type="button"
+                className="dash-btn"
+                onClick={() => handleQuickExport(activePillarMeta.category, "PDF")}
+                disabled={busy || !siteId}
+              >
+                <Printer size={12} /> In / PDF
+              </button>
+              <button
+                type="button"
+                className="dash-btn"
+                onClick={() => handleQuickExport(activePillarMeta.category, "EXCEL")}
+                disabled={busy || !siteId}
+              >
+                <FileSpreadsheet size={12} /> Excel (CSV)
+              </button>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      {/* 4. Secondary Grid: Economic Results Comparison + Recent Saved Reports */}
+      <section className="dash-secondary-grid">
+        <article className="dash-card">
+          <div className="dash-card-head">
+            <div>
+              <span className="dash-eyebrow">
+                <DollarSign size={12} /> Economic Results
+              </span>
+              <h3>So sánh hiệu quả kinh tế theo nghiệm thức</h3>
+              <p>
+                {selectedExperiment
+                  ? `${selectedExperiment.name} · ${selectedExperiment.cropSeason}`
+                  : "Chọn một thí nghiệm ở thanh trên để xem so sánh kinh tế."}
+              </p>
+            </div>
+            <Link className="dash-link" to={`${gardenBase}/reports`}>
+              Nhập / sửa dữ liệu <ArrowRight size={13} />
+            </Link>
+          </div>
+
+          {economicRows.length > 0 ? (
+            <div className="dash-econ-bars">
+              {economicRows.map((row) => {
+                const net = Number(row.netReturnPerHa || 0);
+                const pct = Math.min(100, Math.round((Math.abs(net) / maxAbsReturn) * 100));
+                const label = row.treatmentCode
+                  ? `${row.treatmentCode} · ${row.treatmentName || ""}`
+                  : "Toàn thí nghiệm";
+                return (
+                  <div className="dash-econ-row" key={row.resultId}>
+                    <div className="dash-econ-row-top">
+                      <strong>{label}</strong>
+                      <span className={net < 0 ? "is-neg" : ""}>
+                        {formatMoney(row.netReturnPerHa, row.currency)} / ha
+                      </span>
+                    </div>
+                    <div className={`dash-bar ${net < 0 ? "is-amber" : "is-blue"}`}>
+                      <span style={{ width: `${pct}%` }} />
+                    </div>
+                    <div className="dash-econ-row-meta">
+                      <span>Năng suất: {row.cropYieldTHa != null ? `${row.cropYieldTHa} t/ha` : "—"}</span>
+                      <span>Chi phí: {formatMoney(row.inputCostPerHa, row.currency)}</span>
+                      <span>Doanh thu: {formatMoney(row.revenuePerHa, row.currency)}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="dash-empty">
+              <strong>Chưa có dữ liệu kinh tế</strong>
+              <p>
+                {selectedExperiment
+                  ? "Thí nghiệm này chưa có bản ghi năng suất & chi phí. Bạn có thể nhập nhanh trong trang Reports."
+                  : "Chưa chọn thí nghiệm nào để tổng hợp bảng economic_results."}
+              </p>
+              <Link className="dash-btn dash-btn-soft" to={`${gardenBase}/reports`}>
+                Đi tới Reports để nhập dữ liệu
+              </Link>
+            </div>
+          )}
+        </article>
+
+        <article className="dash-card">
+          <div className="dash-card-head">
+            <div>
+              <span className="dash-eyebrow">
+                <FileText size={12} /> Saved Reports
+              </span>
+              <h3>Báo cáo xuất gần đây</h3>
+              <p>{reports.length} bản chụp đã lưu trong `reporting.reports`.</p>
+            </div>
+            <Link className="dash-link" to={`${gardenBase}/reports`}>
+              Xem tất cả <ArrowRight size={13} />
+            </Link>
+          </div>
+
+          {recentReports.length > 0 ? (
+            <div className="dash-report-list">
+              {recentReports.map((report) => {
+                const { cls, Icon: DocIcon } = reportTone(report.category);
+                return (
+                  <div className="dash-report-row" key={report.reportId}>
+                    <span className={`dash-report-icon ${cls}`}>
+                      <DocIcon size={15} />
+                    </span>
+                    <div className="dash-report-info">
+                      <strong>{report.title}</strong>
+                      <span>
+                        {report.cropSeason || "All seasons"} · {report.modelLabel || "All models"} ·{" "}
+                        {formatBytes(report.fileSizeBytes)}
+                      </span>
+                    </div>
+                    <span className="dash-format-tag">{report.format}</span>
+                    <button
+                      type="button"
+                      className="dash-btn dash-btn-icon"
+                      onClick={() => handleDownload(report)}
+                      title="Tải / In báo cáo"
+                      aria-label={`Tải ${report.title}`}
+                    >
+                      <Download size={14} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="dash-empty">
+              <strong>Chưa có báo cáo nào được lưu</strong>
+              <p>Tạo bản chụp Full Season PDF đầu tiên ngay tại đây hoặc từ trang Reports.</p>
+              <button
+                type="button"
+                className="dash-btn dash-btn-primary"
+                onClick={() => handleQuickExport("FULL_SEASON", "PDF")}
+                disabled={busy || !siteId}
+              >
+                <Printer size={13} /> Tạo Full Report đầu tiên
+              </button>
+            </div>
+          )}
+        </article>
+      </section>
+
+      <PageFooter />
     </div>
-    <div className="dashboard-primary-grid"><HealthScore gardenId={gardenId}/><TrendPanel/></div>
-    <div className="dashboard-secondary-grid"><SensorPanel/><AlertsPanel/></div>
-    <div className="dashboard-tertiary-grid"><ParameterPanel/><DataModelPanel/></div>
-    <div className="dashboard-demo-note"><Icon name="info" size={15}/><span><strong>Demo dashboard</strong> — All readings, device states, model details and alerts are sample data for frontend design.</span></div>
-    <PageFooter/>
-  </div>;
+  );
 }

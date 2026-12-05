@@ -77,7 +77,7 @@ button {
 .nav-section-label {
   margin: 44px 0 8px;
   color: #85958d;
-  font-size: 9px;
+  font-size:10px;
   font-weight: 700;
   letter-spacing: 1.35px;
   text-transform: uppercase;
@@ -196,7 +196,7 @@ button {
 }
 
 .sidebar-user span:not(.avatar) {
-  font-size: 9px;
+  font-size:10px;
   color: #85958d;
 }
 
@@ -411,7 +411,7 @@ button {
 .metric-range {
   margin: auto 0 0;
   color: #87978f;
-  font-size: 9px;
+  font-size:10px;
 }
 
 .npk-values {
@@ -427,7 +427,7 @@ button {
 }
 
 .npk-values small {
-  font-size: 9px;
+  font-size:10px;
   font-weight: 700;
   color: #8b9b93;
 }
@@ -440,7 +440,7 @@ button {
 }
 
 .npk-unit {
-  font-size: 9px;
+  font-size:10px;
   color: #71847a;
   margin-top: 4px;
   margin-bottom: 8px;
@@ -513,7 +513,7 @@ button {
   display: flex;
   justify-content: space-between;
   color: #8a9991;
-  font-size: 8px;
+  font-size:10px;
   margin-top: 7px;
 }
 
@@ -586,7 +586,7 @@ button {
 .chart-times {
   display: flex;
   justify-content: space-between;
-  font-size: 8px;
+  font-size:10px;
   color: #8a9a91;
   margin-top: 5px;
 }
@@ -619,7 +619,7 @@ button {
 
 .panel-title-row > span:not(.count-badge):not(.status-pill) {
   color: #899890;
-  font-size: 9px;
+  font-size:10px;
 }
 
 .count-badge {
@@ -648,7 +648,7 @@ button {
 
 .data-table th {
   color: #8b9a92;
-  font-size: 8px;
+  font-size:10px;
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: .3px;
@@ -659,7 +659,7 @@ button {
   border-top: 1px solid #e5ede6;
   padding: 10px 6px 10px 0;
   color: #62776c;
-  font-size: 9px;
+  font-size:10px;
 }
 
 .data-table td:first-child {
@@ -720,7 +720,7 @@ button {
   border-top: 1px solid var(--line);
   padding-top: 13px;
   color: #8b9b92;
-  font-size: 9px;
+  font-size:10px;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -733,7 +733,7 @@ button {
   gap: 15px;
   margin-top: 22px;
   color: #8b9a92;
-  font-size: 9px;
+  font-size:10px;
 }
 
 .page-footer span:first-child {
@@ -824,7 +824,7 @@ button {
 
 .chart-unit {
   color: #8b9b92;
-  font-size: 8px;
+  font-size:10px;
   margin-top: 12px;
 }
 
@@ -845,7 +845,7 @@ button {
   flex-direction: column;
   justify-content: space-between;
   color: #91a097;
-  font-size: 8px;
+  font-size:10px;
   width: 26px;
   text-align: right;
   padding: 0 0 3px;
@@ -855,7 +855,7 @@ button {
   display: flex;
   justify-content: space-between;
   color: #8b9b92;
-  font-size: 8px;
+  font-size:10px;
   margin-top: 8px;
 }
 
@@ -878,7 +878,7 @@ button {
 }
 
 .summary-heading span {
-  font-size: 9px;
+  font-size:10px;
   color: #899990;
 }
 
@@ -912,7 +912,7 @@ button {
 
 .summary-values small {
   color: #8b9b92;
-  font-size: 8px;
+  font-size:10px;
 }
 
 .summary-values strong {
@@ -930,7 +930,7 @@ button {
   margin-top: 11px;
   gap: 8px;
   color: #899990;
-  font-size: 8px;
+  font-size:10px;
 }
 
 .summary-bottom strong {
@@ -1003,7 +1003,7 @@ button {
   padding-top: 13px;
   margin-top: 15px;
   color: #8b9b92;
-  font-size: 9px;
+  font-size:10px;
   display: flex;
   gap: 7px;
   align-items: center;
@@ -1011,7 +1011,7 @@ button {
 
 .device-card .panel-title-row > span {
   color: #899990;
-  font-size: 9px;
+  font-size:10px;
 }
 
 .device-card h2 {
@@ -1055,7 +1055,7 @@ button {
   align-items: center;
   gap: 4px;
   color: var(--green);
-  font-size: 9px;
+  font-size:10px;
   font-weight: 500;
 }
 
@@ -1092,7 +1092,7 @@ button {
 
 .log-foot {
   color: #84958c;
-  font-size: 9px;
+  font-size:10px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1211,7 +1211,7 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 9px;
+  font-size:10px;
 }
 
 .profile-foot svg {
@@ -1220,7 +1220,7 @@ button {
 
 .inline-notice {
   color: var(--green);
-  font-size: 9px;
+  font-size:10px;
   margin: 7px 0 0;
 }
 
@@ -1255,7 +1255,7 @@ button {
 .unit-row p,
 .sync-row p {
   color: #71847a;
-  font-size: 9px;
+  font-size:10px;
   margin: 6px 0 0;
   line-height: 1.5;
 }
@@ -1318,7 +1318,7 @@ button {
 
 .wifi-row small {
   color: #8b9b92;
-  font-size: 9px;
+  font-size:10px;
 }
 
 .wifi-row strong {
@@ -1328,7 +1328,7 @@ button {
 
 .wifi-row > div > span {
   color: #71847a;
-  font-size: 9px;
+  font-size:10px;
 }
 
 .connected-pill {
@@ -1340,7 +1340,7 @@ button {
   background: #edf5ef;
   border-radius: 30px;
   padding: 6px 10px;
-  font-size: 9px;
+  font-size:10px;
 }
 
 .sync-row {
@@ -1367,7 +1367,7 @@ button {
   align-items: center;
   gap: 7px;
   color: var(--green);
-  font-size: 9px;
+  font-size:10px;
   margin-top: 12px;
 }
 
@@ -1433,7 +1433,7 @@ button {
   background: #f4f8f4;
   padding: 12px;
   border-radius: 9px;
-  font-size: 9px;
+  font-size:10px;
   margin-top: 15px;
 }
 

@@ -13,6 +13,8 @@ import Overview from "../pages/Overview";
 import GardenSettings from "../pages/GardenSettings";
 import SoilHealth from "../pages/SoilHealth";
 import Biochar from "../pages/Biochar";
+import Experiments from "../pages/Experiments";
+import Simulation from "../pages/Simulation";
 import LaboratoryData from "../pages/LaboratoryData";
 import DataQuality from "../pages/DataQuality";
 import Reports from "../pages/Reports";
@@ -36,7 +38,7 @@ const pageTitles = {
 export default function DashboardLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const location = useLocation();
-  const title = pageTitles[location.pathname] || (location.pathname.endsWith("/dashboard") ? "Garden Dashboard" : location.pathname.endsWith("/health") ? "Soil Health · SQI" : location.pathname.endsWith("/biochar") ? "Biochar & Enrichment" : location.pathname.endsWith("/lab") ? "Laboratory Data" : location.pathname.endsWith("/quality") ? "Data Quality & Audit" : location.pathname.endsWith("/reports") ? "Reports" : location.pathname.endsWith("/actions") ? pageTitles["/actions"] : location.pathname.endsWith("/analytics") ? pageTitles["/analytics"] : location.pathname.endsWith("/settings") && location.pathname.includes("/garden/") ? "Garden Settings" : location.pathname.includes("/garden/") ? pageTitles["/garden"] : pageTitles["/overview"]);
+  const title = pageTitles[location.pathname] || (location.pathname.endsWith("/dashboard") ? "Garden Dashboard" : location.pathname.endsWith("/health") ? "Soil Health · SQI" : location.pathname.endsWith("/experiments") ? "Experiments & Treatments" : location.pathname.endsWith("/simulation") ? "Time-Travel Simulation" : location.pathname.endsWith("/biochar") ? "Biochar & Enrichment" : location.pathname.endsWith("/lab") ? "Laboratory Data" : location.pathname.endsWith("/quality") ? "Data Quality & Audit" : location.pathname.endsWith("/reports") ? "Reports" : location.pathname.endsWith("/actions") ? pageTitles["/actions"] : location.pathname.endsWith("/analytics") ? pageTitles["/analytics"] : location.pathname.endsWith("/settings") && location.pathname.includes("/garden/") ? "Garden Settings" : location.pathname.includes("/garden/") ? pageTitles["/garden"] : pageTitles["/overview"]);
 
   return (
     <div className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
@@ -50,6 +52,8 @@ export default function DashboardLayout() {
             <Route path="/projects" element={<Projects />} />
             <Route path="/garden/:gardenId/dashboard" element={<Overview />} />
             <Route path="/garden/:gardenId/health" element={<SoilHealth />} />
+            <Route path="/garden/:gardenId/experiments" element={<Experiments />} />
+            <Route path="/garden/:gardenId/simulation" element={<Simulation />} />
             <Route path="/garden/:gardenId/biochar" element={<Biochar />} />
             <Route path="/garden/:gardenId/lab" element={<LaboratoryData />} />
             <Route path="/garden/:gardenId/quality" element={<DataQuality />} />
