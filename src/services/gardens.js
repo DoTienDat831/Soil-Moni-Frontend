@@ -1,24 +1,6 @@
-import { clearAuth, getAccessToken } from "./auth";
+import { apiRequest } from "./apiClient";
 
-async function request(path, options = {}) {
-  const token = getAccessToken();
-  const response = await fetch(`/api/sites${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
-    },
-  });
-  const body = response.status === 204 ? null : await response.json().catch(() => null);
-  if (response.status === 401) {
-    clearAuth();
-    if (window.location.pathname !== "/login") window.location.replace("/login");
-    throw new Error("Your session has expired. Please sign in again.");
-  }
-  if (!response.ok) throw new Error(body?.message || body?.detail || `Request failed (${response.status})`);
-  return body;
-}
+const request = (path, options) => apiRequest(`/api/sites${path}`, options);
 
 export async function getGardens() {
   return (await request("")).map(toGarden);
@@ -41,6 +23,30 @@ export async function createPlot(siteId, plot) {
   return { ...result, id: result.plotId, crop: result.cropName || "" };
 }
 
+export async function getGardenMembers(siteId) {
+  return request(`/${encodeURIComponent(siteId)}/members`, { method: "GET" });
+}
+
+export async function addGardenMember(siteId, { userId, role }) {
+  return request(`/${encodeURIComponent(siteId)}/members`, {
+    method: "POST",
+    body: JSON.stringify({ userId, role }),
+  });
+}
+
+export async function updateGardenMemberRole(siteId, userId, role) {
+  return request(`/${encodeURIComponent(siteId)}/members/${encodeURIComponent(userId)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ role }),
+  });
+}
+
+export async function removeGardenMember(siteId, userId) {
+  await request(`/${encodeURIComponent(siteId)}/members/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+  });
+}
+
 export function toGarden(site) {
   const beds = (site.plots || []).map((plot) => ({
     ...plot,
@@ -55,6 +61,8 @@ export function toGarden(site) {
     area: site.areaM2,
     slots: beds.length,
     plantCount: site.plantCount ?? 0,
+    myRole: site.myRole || "OWNER",
+    ownerUsername: site.ownerUsername || "",
     rows,
     columns,
     beds,

@@ -1,33 +1,24 @@
-
-import { useNavigate } from 'react-router'
-
-import Icon from '../components/Icon'
-import { Brand } from '../components/Shared'
-import useWorkspaceProfile from '../hooks/useWorkspaceProfile'
-import { clearAuth } from '../services/auth'
+import { useNavigate } from "react-router";
+import { Globe } from "lucide-react";
+import Icon from "../components/Icon";
+import { Brand } from "../components/Shared";
+import useWorkspaceProfile from "../hooks/useWorkspaceProfile";
+import { clearAuth } from "../services/auth";
+import { useLanguage } from "../i18n/LanguageContext";
 
 export default function WorkspaceSettings() {
-  const navigate = useNavigate()
-  const { name, initials } = useWorkspaceProfile()
+  const navigate = useNavigate();
+  const { name, initials } = useWorkspaceProfile();
+  const { lang, setLang, t } = useLanguage();
 
   return (
     <main className="projects-page">
       <aside className="projects-sidebar">
         <Brand />
-
-        <div className="projects-nav-label">WORKSPACE</div>
-
-        <button className="projects-nav active">
+        <div className="projects-nav-label">{t("common.workspace")}</div>
+        <button type="button" className="projects-nav active">
           <Icon name="settings" />
-          Setting
-        </button>
-
-        <button
-          className="projects-nav"
-          onClick={() => navigate('/messages')}
-        >
-          <Icon name="mail" />
-          Messages
+          {t("nav.settings")}
         </button>
 
         <div className="projects-sidebar-bottom">
@@ -35,51 +26,56 @@ export default function WorkspaceSettings() {
             <span>{initials}</span>
             <strong>{name}</strong>
           </div>
-
           <button
+            type="button"
             className="projects-nav signout"
             onClick={() => {
-              clearAuth()
-              navigate('/login')
+              clearAuth();
+              navigate("/login");
             }}
           >
             <Icon name="x" />
-            Sign out
+            {t("common.signOut")}
           </button>
         </div>
       </aside>
 
       <section className="projects-main">
         <header className="projects-top">
-          <span>Workspace settings</span>
-          <button className="projects-top-link" onClick={() => navigate('/overview')}>
+          <span>{t("title.settings")}</span>
+          <button type="button" className="projects-top-link" onClick={() => navigate("/overview")}>
             <Icon name="grid" size={17} />
-            Overview
+            {t("nav.overview")}
           </button>
         </header>
 
         <div className="projects-content">
-          <div className="projects-title">
-            <div>
-              <span className="directory-eyebrow">WORKSPACE</span>
-              <h1>Settings</h1>
-              <p>Manage your account and workspace preferences.</p>
+          <section className="panel workspace-settings-card" style={{ justifyContent: "space-between", marginBottom: 14 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <div className="workspace-settings-icon"><Globe size={20} /></div>
+              <strong>{t("common.language")}</strong>
             </div>
-          </div>
+            <div className="segmented" role="group" aria-label={t("common.language")}>
+              <button type="button" className={lang === "vi" ? "selected" : ""} onClick={() => setLang("vi")}>
+                Tiếng Việt
+              </button>
+              <button type="button" className={lang === "en" ? "selected" : ""} onClick={() => setLang("en")}>
+                English
+              </button>
+            </div>
+          </section>
 
           <section className="panel workspace-settings-card">
             <div className="workspace-settings-icon">
               <Icon name="user" size={22} />
             </div>
-
             <div>
-              <strong>Account</strong>
+              <strong>{t("common.account")}</strong>
               <p>{name}</p>
-              <small>Signed in to Soil Monitor</small>
             </div>
           </section>
         </div>
       </section>
     </main>
-  )
+  );
 }

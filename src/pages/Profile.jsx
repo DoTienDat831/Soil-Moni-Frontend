@@ -1,5 +1,6 @@
 import Icon from "../components/Icon";
-import { Avatar, Intro, PageFooter } from "../components/Shared";
+import { Avatar } from "../components/Shared";
+import { useLanguage } from "../i18n/LanguageContext";
 import "../styles/profile.css";
 
 function readUser() {
@@ -11,36 +12,33 @@ function readUser() {
 }
 
 export default function Profile() {
+  const { t, tx } = useLanguage();
   const user = readUser();
-  const name = user?.fullName?.trim() || user?.username?.trim() || "Người dùng";
+  const name = user?.fullName?.trim() || user?.username?.trim() || t("common.account");
   const initials = name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
-  const planNames = { FREE: "Free Plan", INDIVIDUAL: "Individual", SMALL: "Small", ENTERPRISE: "Enterprise" };
-  const planName = planNames[String(user?.plan || "FREE").toUpperCase()] || "Free Plan";
+  const rolesLabel = Array.isArray(user?.roles) && user.roles.length > 0 ? user.roles.join(", ") : "STAFF";
   const details = [
-    { label: "Họ và tên", value: user?.fullName || "Chưa cập nhật", icon: "user" },
-    { label: "Tên đăng nhập", value: user?.username || "Chưa cập nhật", icon: "user" },
-    { label: "Email", value: user?.email || "Chưa cập nhật", icon: "mail" },
-    { label: "Gói hiện tại", value: planName, icon: "sprout" },
+    { label: tx("Họ và tên", "Full name"), value: user?.fullName || "—", icon: "user" },
+    { label: tx("Tên đăng nhập", "Username"), value: user?.username || "—", icon: "user" },
+    { label: "Email", value: user?.email || "—", icon: "mail" },
+    { label: tx("Vai trò", "Role"), value: rolesLabel, icon: "sprout" },
   ];
 
   return (
-    <>
-      <Intro title="Thông tin hồ sơ" subtitle="Thông tin tài khoản đang đăng nhập vào Soil Monitor." right={<><Icon name="shield" size={16} />Tài khoản cá nhân</>} />
-      <div className="profile-page-grid">
+    <div className="profile-page-grid">
         <section className="panel profile-summary-card">
           <div className="profile-summary-avatar"><Avatar initials={initials} size="large" /></div>
           <div className="profile-summary-copy">
-            <span className="profile-eyebrow">HỒ SƠ NGƯỜI DÙNG</span>
             <h2>{name}</h2>
-            <p>{user?.email || "Chưa cập nhật email"}</p>
+            <p>{user?.email || "—"}</p>
           </div>
-          <span className="profile-account-status"><i />{planName}</span>
+          <span className="profile-account-status"><i />{rolesLabel}</span>
         </section>
 
         <section className="panel profile-details-card">
           <div className="profile-section-heading">
-            <div><span className="profile-eyebrow">TÀI KHOẢN</span><h3>Chi tiết người dùng</h3></div>
-            <Icon name="user" size={21} />
+            <h3>{tx("Thông tin tài khoản", "Account details")}</h3>
+            <Icon name="user" size={20} />
           </div>
           <div className="profile-details-list">
             {details.map((detail) => (
@@ -51,13 +49,6 @@ export default function Profile() {
             ))}
           </div>
         </section>
-
-        <section className="panel profile-session-card">
-          <span className="profile-session-icon"><Icon name="lock" size={18} /></span>
-          <div><strong>Thông tin lấy từ phiên đăng nhập</strong><p>Hồ sơ này hiển thị dữ liệu tài khoản frontend nhận được khi bạn đăng nhập.</p></div>
-        </section>
       </div>
-      <PageFooter />
-    </>
   );
 }

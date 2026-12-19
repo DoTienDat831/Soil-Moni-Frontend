@@ -1,103 +1,58 @@
-
-import Icon from '../components/Icon'
-import { Brand } from '../components/Shared'
-import useAuthForm from '../hooks/useAuthForm'
-import '../styles/Login.css'
+import Icon from "../components/Icon";
+import { Brand } from "../components/Shared";
+import useAuthForm from "../hooks/useAuthForm";
+import { useLanguage } from "../i18n/LanguageContext";
+import "../styles/Login.css";
 
 function PlantIllustration() {
   return (
     <div className="plant-illustration" aria-hidden="true">
       <div className="plant-orbit" />
       <div className="plant-ground" />
-
       <svg viewBox="0 0 430 390" className="plant-svg">
         <ellipse cx="214" cy="344" rx="116" ry="13" fill="#c7ddc9" />
-
-        <path
-          d="M151 238h128l-20 104q-2 10-13 10h-61q-11 0-14-10Z"
-          fill="#dce9c9"
-        />
+        <path d="M151 238h128l-20 104q-2 10-13 10h-61q-11 0-14-10Z" fill="#dce9c9" />
         <path d="M151 238h128l-4 25H155Z" fill="#f4f7e8" />
         <ellipse cx="215" cy="240" rx="53" ry="6" fill="#a99579" />
-
-        <path
-          d="M215 240V102"
-          stroke="#277750"
-          strokeWidth="9"
-          strokeLinecap="round"
-        />
-        <path
-          d="M214 177C159 175 126 139 132 92c48-2 78 25 82 85Z"
-          fill="#247a54"
-        />
-        <path
-          d="M216 145c-2-58 31-103 91-98 2 54-30 95-91 98Z"
-          fill="#5b9b67"
-        />
-        <path
-          d="M214 176c-20-31-41-48-67-61"
-          stroke="#247a54"
-          strokeWidth="2"
-          fill="none"
-          opacity=".5"
-        />
+        <path d="M215 240V102" stroke="#277750" strokeWidth="9" strokeLinecap="round" />
+        <path d="M214 177C159 175 126 139 132 92c48-2 78 25 82 85Z" fill="#247a54" />
+        <path d="M216 145c-2-58 31-103 91-98 2 54-30 95-91 98Z" fill="#5b9b67" />
+        <path d="M214 176c-20-31-41-48-67-61" stroke="#247a54" strokeWidth="2" fill="none" opacity=".5" />
       </svg>
-
-      <div className="plant-stat">
-        <Icon name="droplet" size={20} />
-        <div>
-          <strong>65%</strong>
-          <span>Moisture · Normal</span>
-        </div>
-      </div>
-
-      <div className="plant-status">
-        <Icon name="sprout" size={17} />
-        Growing well
-      </div>
     </div>
-  )
+  );
 }
 
 export default function Login() {
-  const {
-    registering,
-    form,
-    message,
-    busy,
-    update,
-    toggleMode,
-    submit,
-  } = useAuthForm()
+  const { registering, form, message, busy, update, toggleMode, submit } = useAuthForm();
+  const { lang, setLang, tx } = useLanguage();
 
   return (
     <div className="login-page">
       <section className="login-visual">
         <Brand />
-
-        <div className='visual-text-content'>
+        <div className="visual-text-content">
           <h1>
-            Healthy soil.
+            {tx("Healthy soil.", "Healthy soil.")}
             <br />
             AIoT Soil Monitor
           </h1>
         </div>
-
         <div className="visual-content">
-
           <PlantIllustration />
-        </div>
-
-        <div className="visual-footer">
-          <span>SOIL FERTILITY MONITORING SYSTEM</span>
-          <Icon name="leaf" size={19} />
         </div>
       </section>
 
       <section className="login-form-side">
-        <div className="secure-note">
-          <Icon name="shield" size={17} />
-          Soil Monitor account
+        <div style={{ display: "flex", justifyContent: "flex-end", width: "100%", marginBottom: 12 }}>
+          <div className="segmented" role="group" aria-label={tx("Ngôn ngữ", "Language")}>
+            <button type="button" className={lang === "vi" ? "selected" : ""} onClick={() => setLang("vi")}>
+              VI
+            </button>
+            <button type="button" className={lang === "en" ? "selected" : ""} onClick={() => setLang("en")}>
+              EN
+            </button>
+          </div>
         </div>
 
         <div className="login-form-wrap">
@@ -105,20 +60,12 @@ export default function Login() {
             <Icon name="sprout" size={25} />
           </div>
 
-          <h2>
-            {registering ? 'Create your account.' : 'Welcome back.'}
-          </h2>
-
-          <p className="login-subtitle">
-            {registering
-              ? 'Enter your details to get started.'
-              : 'Login with your email and password.'}
-          </p>
+          <h2>{registering ? tx("Tạo tài khoản", "Create account") : tx("Đăng nhập", "Sign in")}</h2>
 
           <form onSubmit={submit}>
             {registering && (
               <>
-                <label htmlFor="username">Username</label>
+                <label htmlFor="username">{tx("Tên đăng nhập", "Username")}</label>
                 <div className="input-wrap">
                   <Icon name="user" size={19} />
                   <input
@@ -129,11 +76,11 @@ export default function Login() {
                     required
                     value={form.username}
                     onChange={update}
-                    placeholder="Choose a username"
+                    placeholder={tx("Nhập tên đăng nhập", "Enter username")}
                   />
                 </div>
 
-                <label htmlFor="fullName">Full name</label>
+                <label htmlFor="fullName">{tx("Họ và tên", "Full name")}</label>
                 <div className="input-wrap">
                   <Icon name="user" size={19} />
                   <input
@@ -143,7 +90,7 @@ export default function Login() {
                     maxLength={200}
                     value={form.fullName}
                     onChange={update}
-                    placeholder="Your name"
+                    placeholder={tx("Nhập họ và tên", "Your name")}
                   />
                 </div>
               </>
@@ -164,30 +111,26 @@ export default function Login() {
               />
             </div>
 
-            <label htmlFor="password">Password</label>
+            <label htmlFor="password">{tx("Mật khẩu", "Password")}</label>
             <div className="input-wrap">
               <Icon name="lock" size={19} />
               <input
                 id="password"
                 name="password"
                 type="password"
-                autoComplete={
-                  registering ? 'new-password' : 'current-password'
-                }
+                autoComplete={registering ? "new-password" : "current-password"}
                 minLength={registering ? 8 : undefined}
                 maxLength={100}
                 required
                 value={form.password}
                 onChange={update}
-                placeholder={
-                  registering ? 'At least 8 characters' : 'Your password'
-                }
+                placeholder={registering ? tx("Tối thiểu 8 ký tự", "At least 8 characters") : tx("Nhập mật khẩu", "Your password")}
               />
             </div>
 
             {registering && (
               <>
-                <label htmlFor="confirmPassword">Confirm password</label>
+                <label htmlFor="confirmPassword">{tx("Xác nhận mật khẩu", "Confirm password")}</label>
                 <div className="input-wrap">
                   <Icon name="lock" size={19} />
                   <input
@@ -198,7 +141,7 @@ export default function Login() {
                     required
                     value={form.confirmPassword}
                     onChange={update}
-                    placeholder="Enter password again"
+                    placeholder={tx("Nhập lại mật khẩu", "Re-enter password")}
                   />
                 </div>
               </>
@@ -210,34 +153,24 @@ export default function Login() {
               </p>
             )}
 
-            <button
-              className="login-submit"
-              type="submit"
-              disabled={busy}
-            >
+            <button className="login-submit" type="submit" disabled={busy}>
               {busy
-                ? 'Đang xử lý…'
+                ? tx("Đang xử lý...", "Processing...")
                 : registering
-                  ? 'Create account'
-                  : 'Login'}
+                  ? tx("Đăng ký", "Create account")
+                  : tx("Đăng nhập", "Sign in")}
               <Icon name="arrow" size={19} />
             </button>
           </form>
 
           <p className="auth-switch">
-            {registering
-              ? 'Already have an account?'
-              : "Don't have an account?"}{' '}
-            <button
-              type="button"
-              className="text-button"
-              onClick={toggleMode}
-            >
-              {registering ? 'Login' : 'Register'}
+            {registering ? tx("Đã có tài khoản?", "Already have an account?") : tx("Chưa có tài khoản?", "Don't have an account?")}{" "}
+            <button type="button" className="text-button" onClick={toggleMode}>
+              {registering ? tx("Đăng nhập", "Sign in") : tx("Đăng ký", "Register")}
             </button>
           </p>
         </div>
       </section>
     </div>
-  )
+  );
 }

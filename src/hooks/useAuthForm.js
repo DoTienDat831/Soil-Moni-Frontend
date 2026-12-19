@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { login, registerAccount } from "../services/auth";
 
 const emptyForm = { username: "", fullName: "", email: "", password: "", confirmPassword: "" };
 
 export default function useAuthForm() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [registering, setRegistering] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [message, setMessage] = useState("");
@@ -40,10 +41,18 @@ export default function useAuthForm() {
         });
         setRegistering(false);
         setForm((current) => ({ ...current, password: "", confirmPassword: "" }));
-        setMessage("Tạo tài khoản thành công. Hãy đăng nhập để tiếp tục.");
+        setMessage("Đăng ký thành công. Tài khoản của bạn đang chờ ADMIN duyệt trước khi có thể đăng nhập.");
       } else {
-        await login({ email: form.email.trim(), password: form.password });
-        navigate("/overview", { replace: true });
+        const user = await login({ email: form.email.trim(), password: form.password });
+        if (user && user.approved === false) {
+          setMessage("Tài khoản của bạn chưa được duyệt. Vui lòng chờ ADMIN phê duyệt trước khi đăng nhập.");
+          return;
+        }
+        const from = location.state?.from;
+        const target = from?.pathname && from.pathname !== "/login"
+          ? `${from.pathname}${from.search || ""}${from.hash || ""}`
+          : "/overview";
+        navigate(target, { replace: true });
       }
     } catch (error) {
       setMessage(error.message || "Không thể hoàn tất thao tác.");

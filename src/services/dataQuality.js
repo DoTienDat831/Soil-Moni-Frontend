@@ -1,24 +1,6 @@
-import { clearAuth, getAccessToken } from "./auth";
+import { apiRequest } from "./apiClient";
 
-async function request(path, options = {}) {
-  const token = getAccessToken();
-  const response = await fetch(path, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
-    },
-  });
-  const body = response.status === 204 ? null : await response.json().catch(() => null);
-  if (response.status === 401) {
-    clearAuth();
-    if (window.location.pathname !== "/login") window.location.replace("/login");
-    throw new Error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
-  }
-  if (!response.ok) throw new Error(body?.message || body?.detail || `Yêu cầu thất bại (${response.status})`);
-  return body;
-}
+const request = apiRequest;
 
 export async function getDataQualityOverview(siteId, days = 7) {
   return request(`/api/sites/${encodeURIComponent(siteId)}/data-quality/overview?days=${days}`);
@@ -66,6 +48,13 @@ export async function resolveDataIssue(issueId, payload) {
   });
 }
 
+export async function resolveAllDataIssues(siteId, payload) {
+  return request(`/api/sites/${encodeURIComponent(siteId)}/data-issues/resolve-all`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function getDataAuditLogs(siteId, q = "", filter = "") {
   const params = new URLSearchParams();
   if (q) params.set("q", q);
@@ -75,11 +64,9 @@ export async function getDataAuditLogs(siteId, q = "", filter = "") {
 }
 
 export async function exportAuditLogCsv(siteId) {
-  const token = getAccessToken();
-  const response = await fetch(`/api/sites/${encodeURIComponent(siteId)}/data-audit/export`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  const response = await apiRequest(`/api/sites/${encodeURIComponent(siteId)}/data-audit/export`, {
+    rawResponse: true,
   });
-  if (!response.ok) throw new Error(`Export failed (${response.status})`);
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");

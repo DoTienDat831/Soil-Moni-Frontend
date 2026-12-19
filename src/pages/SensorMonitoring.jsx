@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Plus, Cpu } from "lucide-react";
 import Icon from "../components/Icon";
 import QrCodeScanner from "../components/QrCodeScanner";
-import { Intro, PageFooter } from "../components/Shared";
-import { connectDevice, getConnectedDevices } from "../services/devices";
+import { Intro } from "../components/Shared";
+import { connectDevice, getConnectedDevices, provisionVirtualDevice } from "../services/devices";
+import { useLanguage } from "../i18n/LanguageContext";
 
 function deviceCodeFromQr(value) {
   const raw = value.trim();
@@ -14,49 +16,83 @@ function deviceCodeFromQr(value) {
   }
 }
 
-function formatLastSeen(value) {
-  if (!value) return "No recent signal";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : `Last seen ${date.toLocaleString()}`;
-}
-
-function deviceConnectionState(device) {
+function deviceConnectionState(device, tx) {
   const status = String(device.connectionStatus || device.status || "").toUpperCase();
-  if (status === "ACTIVE") return "Active";
-  if (["PENDING", "INACTIVE", "DISCONNECTED"].includes(status)) return "Not active";
-  if (status === "ERROR") return "Error";
-  if (["ONLINE", "CONNECTED"].includes(status)) return "Online";
-  if (["OFFLINE", "INACTIVE", "DISCONNECTED"].includes(status)) return "Offline";
-  if (device.lastSeenAt) return Date.now() - new Date(device.lastSeenAt).getTime() < 5 * 60 * 1000 ? "Online" : "Offline";
-  return "Connected";
+  if (status === "ACTIVE") return { label: tx("Hoạt động", "Active"), cls: "is-online" };
+  if (status === "ERROR") return { label: tx("Lỗi", "Error"), cls: "is-offline" };
+  if (["ONLINE", "CONNECTED"].includes(status)) return { label: tx("Trực tuyến", "Online"), cls: "is-online" };
+  if (["PENDING", "INACTIVE", "DISCONNECTED", "OFFLINE"].includes(status)) return { label: tx("Chưa kích hoạt", "Inactive"), cls: "is-offline" };
+  return { label: tx("Đã kết nối", "Connected"), cls: "is-connected" };
 }
 
 export default function SensorMonitoring() {
+  const { t, tx } = useLanguage();
   const [devices, setDevices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [deviceCode, setDeviceCode] = useState("");
+  const [devicePin, setDevicePin] = useState("");
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [scanError, setScanError] = useState("");
 
-  const loadDevices = useCallback(async (initial = false) => {
-    if (initial) setLoading(true);
+  // Virtual device provisioning (ADMIN / MANAGER)
+  const [virtualName, setVirtualName] = useState("");
+  const [provisioning, setProvisioning] = useState(false);
+  const [provisioned, setProvisioned] = useState(null);
+
+  let currentUser = null;
+  try {
+    currentUser = JSON.parse(sessionStorage.getItem("soilMonitorUser") || "null");
+  } catch {
+    /* ignore */
+  }
+  const userRoles = Array.isArray(currentUser?.roles) ? currentUser.roles : [];
+  const canProvision = userRoles.includes("ADMIN") || userRoles.includes("MANAGER");
+
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const hasLoadedRef = useRef(false);
+  const mountedRef = useRef(true);
+  const requestIdRef = useRef(0);
+  const txRef = useRef(tx);
+
+  useEffect(() => {
+    txRef.current = tx;
+  }, [tx]);
+
+  const loadDevices = useCallback(async (forceInitial = false) => {
+    const reqId = ++requestIdRef.current;
+    const isInitial = forceInitial && !hasLoadedRef.current;
+    if (isInitial) setLoading(true);
     else setRefreshing(true);
     setError("");
+
     try {
-      setDevices(await getConnectedDevices());
+      const list = await getConnectedDevices();
+      if (!mountedRef.current || reqId !== requestIdRef.current) return;
+      setDevices(list);
+      hasLoadedRef.current = true;
+      setHasLoaded(true);
     } catch (loadError) {
-      setError(loadError.message || "Could not load connected devices.");
+      if (!mountedRef.current || reqId !== requestIdRef.current) return;
+      setError(loadError.message || txRef.current("Không thể tải thiết bị.", "Could not load devices."));
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (mountedRef.current && reqId === requestIdRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
-  useEffect(() => { void loadDevices(true); }, [loadDevices]);
+  useEffect(() => {
+    mountedRef.current = true;
+    void loadDevices(true);
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [loadDevices]);
 
   const acceptQrCode = useCallback((value) => {
     setDeviceCode(deviceCodeFromQr(value));
@@ -64,24 +100,43 @@ export default function SensorMonitoring() {
     setScanError("");
     setNotice("");
   }, []);
-  const handleScanError = useCallback((message) => setScanError(message), []);
+
+  async function handleProvision(event) {
+    event.preventDefault();
+    setProvisioning(true);
+    setError("");
+    setNotice("");
+    try {
+      const created = await provisionVirtualDevice({
+        name: virtualName.trim() || "SoilSense Virtual Node",
+        model: "SoilSense 7-in-1 (Virtual)",
+      });
+      setProvisioned(created);
+      setVirtualName("");
+    } catch (provError) {
+      setError(provError.message || tx("Không thể cấp phát thiết bị ảo.", "Could not provision virtual device."));
+    } finally {
+      setProvisioning(false);
+    }
+  }
 
   async function submit(event) {
     event.preventDefault();
     const cleanedCode = deviceCode.trim();
+    const cleanedPin = devicePin.trim();
     if (!cleanedCode) return;
     setConnecting(true);
     setError("");
     setNotice("");
     try {
-      await connectDevice(cleanedCode);
+      await connectDevice(cleanedCode, cleanedPin);
       setDeviceCode("");
+      setDevicePin("");
       setScanning(false);
-      setScanError("");
-      setNotice(`Device ${cleanedCode} connected to this workspace.`);
-      await loadDevices();
+      setNotice(tx(`Đã kết nối ${cleanedCode}.`, `Connected ${cleanedCode}.`));
+      await loadDevices(false);
     } catch (connectError) {
-      setError(connectError.message || "Could not connect this device.");
+      setError(connectError.message || tx("Không thể kết nối.", "Connection failed."));
     } finally {
       setConnecting(false);
     }
@@ -89,61 +144,130 @@ export default function SensorMonitoring() {
 
   return (
     <>
-      <Intro title="Connect your soil sensors." subtitle="Buy a device in Market or connect a registered sensor, then assign active devices to plots in Garden Map." right={`${devices.length} devices`} />
+      <Intro right={`${devices.length}`} />
 
-      <section className="sensor-connect-layout">
-        <form className="panel sensor-connect-card" onSubmit={submit}>
+      {canProvision && (
+        <form className="panel sensor-connect-card" onSubmit={handleProvision} style={{ marginBottom: 14 }}>
           <div className="sensor-page-heading">
-            <span className="sensor-connect-icon"><Icon name="radio" size={20} /></span>
-            <div><span className="garden-eyebrow">DEVICE SETUP</span><h3>Connect a device</h3></div>
+            <span className="sensor-connect-icon"><Cpu size={20} /></span>
+            <h3>{tx("Cấp phát thiết bị ảo (Không cần phần cứng)", "Provision virtual IoT device")}</h3>
           </div>
-          <p className="sensor-connect-copy">Enter the device code or scan its QR label. The device must be registered to this workspace.</p>
-          {scanning && <QrCodeScanner onCode={acceptQrCode} onError={handleScanError} />}
-          {scanError && <p className="device-dialog-hint" role="status">{scanError}</p>}
-          <label className="sensor-device-code-label" htmlFor="sensor-device-code">Device code</label>
+          <label className="sensor-device-code-label" htmlFor="virtual-device-name">
+            {tx("Tên thiết bị ảo", "Virtual device name")}
+          </label>
           <div className="sensor-connect-controls">
-            <input id="sensor-device-code" autoComplete="off" value={deviceCode} onChange={(event) => setDeviceCode(event.target.value)} placeholder="e.g. SM-042" required />
-            <button type="button" className="device-scan-button" onClick={() => { setScanError(""); setScanning((value) => !value); }}><Icon name="radio" size={15} />{scanning ? "Stop camera" : "Scan QR"}</button>
+            <input
+              id="virtual-device-name"
+              autoComplete="off"
+              value={virtualName}
+              onChange={(e) => setVirtualName(e.target.value)}
+              placeholder={tx("VD: SoilSense Node #01", "e.g. SoilSense Node #01")}
+            />
+            <button type="submit" className="login-submit" style={{ marginTop: 0, width: "auto", padding: "0 16px" }} disabled={provisioning}>
+              <Plus size={15} /> {provisioning ? tx("Đang tạo...", "Creating...") : tx("Tạo thiết bị ảo", "Create virtual device")}
+            </button>
           </div>
-          {error && <p className="garden-api-error" role="alert">{error}</p>}
-          {notice && <p className="sensor-connect-success" role="status"><Icon name="checkCircle" size={15} />{notice}</p>}
-          <button className="login-submit sensor-connect-submit" type="submit" disabled={connecting || !deviceCode.trim()}>{connecting ? "Connecting…" : "Connect device"}<Icon name="arrow" size={15} /></button>
+          {provisioned && (
+            <div
+              style={{
+                marginTop: 12,
+                padding: "12px 14px",
+                borderRadius: 10,
+                background: "#eef8f0",
+                border: "1px solid #c6e3cc",
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+              }}
+              role="status"
+            >
+              <div style={{ fontSize: 12, color: "#214431", lineHeight: 1.6 }}>
+                <strong>{tx("Đã cấp phát thiết bị:", "Device provisioned:")} {provisioned.name}</strong>
+                <div>
+                  {tx("Mã thiết bị:", "Device code:")} <code>{provisioned.deviceCode}</code> ·{" "}
+                  PIN: <code>{provisioned.pin}</code>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="device-scan-button"
+                onClick={() => {
+                  setDeviceCode(provisioned.deviceCode);
+                  setDevicePin(provisioned.pin);
+                }}
+              >
+                {tx("Điền vào ô kết nối", "Fill connect form")}
+              </button>
+            </div>
+          )}
         </form>
+      )}
 
-        <section className="panel sensor-connect-help">
-          <span className="garden-eyebrow">HOW IT WORKS</span>
-          <h3>One device, one plot</h3>
-          <p>After connecting a device here, open a garden map and choose it from the selected plot’s device list.</p>
-          <div className="sensor-help-step"><b>01</b><span><strong>Connect</strong><small>Use the printed device code or QR label.</small></span></div>
-          <div className="sensor-help-step"><b>02</b><span><strong>Assign</strong><small>Select a connected device on a plot.</small></span></div>
-          <div className="sensor-help-step"><b>03</b><span><strong>Monitor</strong><small>See device status and incoming readings.</small></span></div>
-        </section>
-      </section>
+      <form className="panel sensor-connect-card" onSubmit={submit} style={{ marginBottom: 14 }}>
+        <div className="sensor-page-heading">
+          <span className="sensor-connect-icon"><Icon name="radio" size={20} /></span>
+          <h3>{tx("Kết nối thiết bị", "Connect device")}</h3>
+        </div>
+        {scanning && <QrCodeScanner onCode={acceptQrCode} onError={setScanError} />}
+        {scanError && <p className="device-dialog-hint" role="status">{scanError}</p>}
+        <label className="sensor-device-code-label" htmlFor="sensor-device-code">{tx("Mã thiết bị & PIN", "Device code & PIN")}</label>
+        <div className="sensor-connect-controls">
+          <input id="sensor-device-code" autoComplete="off" value={deviceCode} onChange={(e) => setDeviceCode(e.target.value)} placeholder="SM-XXXXXXXXXXXX" required />
+          <input
+            id="sensor-device-pin"
+            autoComplete="off"
+            value={devicePin}
+            onChange={(e) => setDevicePin(e.target.value)}
+            placeholder={tx("Mã PIN (6 số)", "PIN (6 digits)")}
+            style={{ maxWidth: 150 }}
+          />
+          <button type="button" className="device-scan-button" onClick={() => { setScanError(""); setScanning((v) => !v); }}>
+            <Icon name="radio" size={15} /> {scanning ? tx("Tắt camera", "Stop") : tx("Quét QR", "Scan QR")}
+          </button>
+        </div>
+        {error && <p className="garden-api-error" role="alert">{error}</p>}
+        {notice && <p className="sensor-connect-success" role="status"><Icon name="checkCircle" size={15} />{notice}</p>}
+        <button className="login-submit sensor-connect-submit" type="submit" disabled={connecting || !deviceCode.trim()}>
+          {connecting ? tx("Đang kết nối...", "Connecting...") : tx("Kết nối", "Connect")} <Icon name="arrow" size={15} />
+        </button>
+      </form>
 
       <section className="panel connected-devices-panel">
         <div className="connected-devices-heading">
-          <div><span className="garden-eyebrow"><Icon name="radio" size={14} /> YOUR NETWORK</span><h3>Your devices</h3><p>Devices available to activate and assign to plots in your gardens.</p></div>
-          <button type="button" className="sensor-refresh-button" onClick={() => loadDevices()} disabled={refreshing || loading}><Icon name="refresh" size={15} />{refreshing ? "Refreshing…" : "Refresh"}</button>
+          <h3>{tx("Thiết bị của bạn", "Your devices")} ({devices.length})</h3>
+          <button type="button" className="sensor-refresh-button" onClick={() => void loadDevices(false)} disabled={refreshing || loading}>
+            <Icon name="refresh" size={15} /> {t("common.refresh")}
+          </button>
         </div>
-        {loading ? <div className="sensor-device-state">Loading connected devices…</div> : devices.length === 0 ? (
-          <div className="sensor-device-empty"><span><Icon name="radio" size={21} /></span><strong>No devices yet</strong><p>Buy a device in Market or connect a registered sensor to add it to this workspace.</p></div>
+        {loading && !hasLoaded ? (
+          <div className="sensor-device-state">{t("common.loading")}</div>
+        ) : devices.length === 0 ? (
+          <div className="sensor-device-empty">
+            <span><Icon name="radio" size={21} /></span>
+            <strong>{t("common.noData")}</strong>
+          </div>
         ) : (
           <div className="connected-device-list">
             {devices.map((device, index) => {
               const id = device.deviceId || device.id || device.deviceCode || index;
-              const connectionState = deviceConnectionState(device);
-              const statusClass = connectionState === "Active" || connectionState === "Online" ? "is-online" : connectionState === "Error" || connectionState === "Offline" || connectionState === "Not active" ? "is-offline" : "is-connected";
-              return <article className="connected-device-row" key={id}>
-                <span className="connected-device-icon"><Icon name="radio" size={18} /></span>
-                <div className="connected-device-main"><strong>{device.name || device.deviceName || device.model || "Soil sensor"}</strong><span>{device.deviceCode || device.code || "Device code unavailable"} · {formatLastSeen(device.lastSeenAt || device.lastSeen)}</span></div>
-                <span className={`connected-device-status ${statusClass}`}><i />{connectionState}</span>
-                <span className="connected-device-plot">{device.plotName || device.plot?.name || "Not assigned"}</span>
-              </article>;
+              const state = deviceConnectionState(device, tx);
+              return (
+                <article className="connected-device-row" key={id}>
+                  <span className="connected-device-icon"><Icon name="radio" size={18} /></span>
+                  <div className="connected-device-main">
+                    <strong>{device.name || device.deviceName || device.model || "Sensor"}</strong>
+                    <span>{device.deviceCode || device.code || "—"}</span>
+                  </div>
+                  <span className={`connected-device-status ${state.cls}`}><i />{state.label}</span>
+                  <span className="connected-device-plot">{device.plotName || device.plot?.name || "—"}</span>
+                </article>
+              );
             })}
           </div>
         )}
       </section>
-      <PageFooter />
     </>
   );
 }

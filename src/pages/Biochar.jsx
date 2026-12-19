@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router";
 import Icon from "../components/Icon";
-import { Intro, PageFooter } from "../components/Shared";
+import { Intro } from "../components/Shared";
+import { useLanguage } from "../i18n/LanguageContext";
 import {
   addEnrichmentResult,
   createBiocharBatch,
@@ -29,6 +30,7 @@ function QualityBadge({ value }) {
 
 export default function Biochar() {
   const { gardenId } = useParams();
+  const { t, tx } = useLanguage();
   const [stageTab, setStageTab] = useState("feedstock"); // feedstock | pyrolysis | enrichment
   const [feedstocks, setFeedstocks] = useState([]);
   const [biochars, setBiochars] = useState([]);
@@ -293,36 +295,28 @@ export default function Biochar() {
 
   return (
     <div className="exp-page">
-      <Intro
-        title="Biochar & enrichment"
-        subtitle={`4-stage traceability: Feedstock → Pyrolysis → Enrichment → QC & Release${garden?.name ? ` · ${garden.name}` : ""}.`}
-        right={`${releasedCount} released`}
-      />
+      <Intro right={`${releasedCount} ${tx("đã xuất", "released")}`} />
 
       <div className="biochar-kpi-grid">
         <article className="panel biochar-kpi">
           <span className="biochar-kpi-icon icon-feedstock"><Icon name="leaf" size={18} /></span>
-          <span className="biochar-kpi-label">Feedstock inventory</span>
+          <span className="biochar-kpi-label">{tx("Nguyên liệu", "Feedstock")}</span>
           <strong>{Math.round(totalRemainingKg)} <small>/ {Math.round(totalCollectedKg)} kg</small></strong>
-          <span className="biochar-kpi-foot">{feedstocks.length} feedstock lots</span>
         </article>
         <article className="panel biochar-kpi">
           <span className="biochar-kpi-icon icon-char"><Icon name="sprout" size={18} /></span>
-          <span className="biochar-kpi-label">Raw biochar produced</span>
+          <span className="biochar-kpi-label">Biochar</span>
           <strong>{Math.round(totalOutputKg)} <small>kg</small></strong>
-          <span className="biochar-kpi-foot">Avg yield: {avgYieldPct}%</span>
         </article>
         <article className="panel biochar-kpi">
           <span className="biochar-kpi-icon icon-enrich"><Icon name="droplet" size={18} /></span>
-          <span className="biochar-kpi-label">Enriching / QC review</span>
-          <strong>{enrichingCount} <small>batches</small></strong>
-          <span className="biochar-kpi-foot">{enrichments.length} total enrichment lots</span>
+          <span className="biochar-kpi-label">{tx("Đang ủ / QC", "Enriching")}</span>
+          <strong>{enrichingCount}</strong>
         </article>
         <article className="panel biochar-kpi">
           <span className="biochar-kpi-icon icon-safety"><Icon name="shield" size={18} /></span>
-          <span className="biochar-kpi-label">Released for experiments</span>
-          <strong>{releasedCount} <small>batches</small></strong>
-          <span className="biochar-kpi-foot">Safety verified</span>
+          <span className="biochar-kpi-label">{tx("Đạt chuẩn", "Released")}</span>
+          <strong>{releasedCount}</strong>
         </article>
       </div>
 
@@ -331,42 +325,42 @@ export default function Biochar() {
 
       <div className="exp-row">
         <button type="button" className={`exp-btn ${stageTab === "feedstock" ? "exp-btn-primary" : ""}`} onClick={() => setStageTab("feedstock")}>
-          1. Feedstock ({feedstocks.length})
+          1. {tx("Nguyên liệu", "Feedstock")} ({feedstocks.length})
         </button>
         <button type="button" className={`exp-btn ${stageTab === "pyrolysis" ? "exp-btn-primary" : ""}`} onClick={() => setStageTab("pyrolysis")}>
-          2. Pyrolysis · Biochar ({biochars.length})
+          2. {tx("Nhiệt phân", "Pyrolysis")} ({biochars.length})
         </button>
         <button type="button" className={`exp-btn ${stageTab === "enrichment" ? "exp-btn-primary" : ""}`} onClick={() => setStageTab("enrichment")}>
-          3. Enrichment &amp; QC ({enrichments.length})
+          3. {tx("Ủ phối & QC", "Enrichment & QC")} ({enrichments.length})
         </button>
       </div>
 
-      {loading && <div className="panel exp-section"><div className="exp-empty">Loading biochar pipeline…</div></div>}
+      {loading && <div className="panel exp-section"><div className="exp-empty">{t("common.loading")}</div></div>}
 
       {!loading && stageTab === "feedstock" && (
         <section className="panel exp-section">
           <div className="exp-section-head">
-            <div><span className="exp-eyebrow">STAGE 1 · FEEDSTOCK_BATCHES</span><h3>Collect crop residue feedstock</h3></div>
+            <h3>{tx("Thu gom nguyên liệu", "Collect feedstock")}</h3>
           </div>
           <form className="exp-form-grid" onSubmit={handleCreateFeedstock}>
             <label className="exp-field">
-              Feedstock type
-              <input className="exp-input" required placeholder="e.g. Rice husk" value={fsForm.feedstockType} onChange={(e) => setFsForm({ ...fsForm, feedstockType: e.target.value })} />
+              {tx("Loại nguyên liệu", "Feedstock type")}
+              <input className="exp-input" required placeholder={tx("Vỏ trấu", "Rice husk")} value={fsForm.feedstockType} onChange={(e) => setFsForm({ ...fsForm, feedstockType: e.target.value })} />
             </label>
             <label className="exp-field">
-              Source location
-              <input className="exp-input" placeholder="e.g. North field" value={fsForm.sourceLocation} onChange={(e) => setFsForm({ ...fsForm, sourceLocation: e.target.value })} />
+              {tx("Vị trí thu gom", "Source location")}
+              <input className="exp-input" value={fsForm.sourceLocation} onChange={(e) => setFsForm({ ...fsForm, sourceLocation: e.target.value })} />
             </label>
             <label className="exp-field">
-              Collected weight (kg)
-              <input className="exp-input" required type="number" step="0.1" min="0.1" placeholder="240" value={fsForm.collectedKg} onChange={(e) => setFsForm({ ...fsForm, collectedKg: e.target.value })} />
+              {tx("Khối lượng (kg)", "Weight (kg)")}
+              <input className="exp-input" required type="number" step="0.1" min="0.1" value={fsForm.collectedKg} onChange={(e) => setFsForm({ ...fsForm, collectedKg: e.target.value })} />
             </label>
             <label className="exp-field">
-              Moisture (%)
-              <input className="exp-input" type="number" step="0.1" min="0" max="100" placeholder="12.5" value={fsForm.moisturePct} onChange={(e) => setFsForm({ ...fsForm, moisturePct: e.target.value })} />
+              {tx("Độ ẩm (%)", "Moisture (%)")}
+              <input className="exp-input" type="number" step="0.1" min="0" max="100" value={fsForm.moisturePct} onChange={(e) => setFsForm({ ...fsForm, moisturePct: e.target.value })} />
             </label>
             <div className="exp-row">
-              <button type="submit" className="exp-btn exp-btn-primary" disabled={saving || !siteId}>Add feedstock</button>
+              <button type="submit" className="exp-btn exp-btn-primary" disabled={saving || !siteId}>{t("common.add")}</button>
             </div>
           </form>
 
@@ -375,30 +369,22 @@ export default function Biochar() {
               <div className="exp-item-card" key={f.feedstockId}>
                 <div className="exp-item-main">
                   <strong>{f.batchCode} · {f.feedstockType}</strong>
-                  <span>
-                    Remaining: {f.remainingKg} / {f.collectedKg} kg
-                    {f.moisturePct != null ? ` · Moisture ${f.moisturePct}%` : ""}
-                    {f.sourceLocation ? ` · ${f.sourceLocation}` : ""}
-                    {" · "}{f.collectedDate}
-                  </span>
+                  <span>{f.remainingKg} / {f.collectedKg} kg · {f.collectedDate}</span>
                 </div>
                 <div className="exp-row">
                   <button
                     type="button"
                     className="exp-btn"
-                    onClick={() => {
-                      setBcForm((prev) => ({ ...prev, feedstockId: f.feedstockId, inputKg: String(f.remainingKg) }));
-                      setStageTab("pyrolysis");
-                    }}
+                    onClick={() => { setBcForm((prev) => ({ ...prev, feedstockId: f.feedstockId, inputKg: String(f.remainingKg) })); setStageTab("pyrolysis"); }}
                     disabled={Number(f.remainingKg) <= 0}
                   >
-                    Start pyrolysis →
+                    {tx("Nhiệt phân", "Pyrolysis")} →
                   </button>
-                  <button type="button" className="exp-btn exp-btn-danger" onClick={() => handleDeleteFeedstock(f.feedstockId)} disabled={saving}>Delete</button>
+                  <button type="button" className="exp-btn exp-btn-danger" onClick={() => handleDeleteFeedstock(f.feedstockId)} disabled={saving}>{t("common.delete")}</button>
                 </div>
               </div>
             ))}
-            {feedstocks.length === 0 && <div className="exp-empty">No feedstock batches yet.</div>}
+            {feedstocks.length === 0 && <div className="exp-empty">{t("common.noData")}</div>}
           </div>
         </section>
       )}
@@ -406,32 +392,32 @@ export default function Biochar() {
       {!loading && stageTab === "pyrolysis" && (
         <section className="panel exp-section">
           <div className="exp-section-head">
-            <div><span className="exp-eyebrow">STAGE 2 · BIOCHAR_BATCHES</span><h3>Pyrolysis conversion</h3></div>
+            <h3>{tx("Nhiệt phân Biochar", "Pyrolysis")}</h3>
           </div>
           <form className="exp-form-grid" onSubmit={handleCreateBiochar}>
             <label className="exp-field">
-              Feedstock lot
+              {tx("Lô nguyên liệu", "Feedstock lot")}
               <select className="exp-select" required value={bcForm.feedstockId} onChange={(e) => setBcForm({ ...bcForm, feedstockId: e.target.value })}>
-                <option value="">Select feedstock…</option>
+                <option value="">{tx("Chọn lô...", "Select...")}</option>
                 {feedstocks.filter((f) => Number(f.remainingKg) > 0).map((f) => (
-                  <option key={f.feedstockId} value={f.feedstockId}>{f.batchCode} · {f.feedstockType} ({f.remainingKg} kg left)</option>
+                  <option key={f.feedstockId} value={f.feedstockId}>{f.batchCode} · {f.feedstockType} ({f.remainingKg} kg)</option>
                 ))}
               </select>
             </label>
             <label className="exp-field">
-              Input weight (kg)
+              {tx("Đầu vào (kg)", "Input (kg)")}
               <input className="exp-input" required type="number" step="0.1" min="0.1" value={bcForm.inputKg} onChange={(e) => setBcForm({ ...bcForm, inputKg: e.target.value })} />
             </label>
             <label className="exp-field">
-              Temperature (°C)
+              {tx("Nhiệt độ (°C)", "Temp (°C)")}
               <input className="exp-input" required type="number" min="200" max="1000" value={bcForm.pyrolysisTempC} onChange={(e) => setBcForm({ ...bcForm, pyrolysisTempC: e.target.value })} />
             </label>
             <label className="exp-field">
-              Duration (min)
+              {tx("Thời gian (phút)", "Duration (min)")}
               <input className="exp-input" required type="number" min="1" value={bcForm.pyrolysisDurationMin} onChange={(e) => setBcForm({ ...bcForm, pyrolysisDurationMin: e.target.value })} />
             </label>
             <div className="exp-row">
-              <button type="submit" className="exp-btn exp-btn-primary" disabled={saving || !siteId}>Start pyrolysis</button>
+              <button type="submit" className="exp-btn exp-btn-primary" disabled={saving || !siteId}>{tx("Bắt đầu", "Start")}</button>
             </div>
           </form>
 
@@ -441,46 +427,28 @@ export default function Biochar() {
               return (
                 <div className="exp-item-card" key={b.biocharId}>
                   <div className="exp-item-main">
-                    <strong>{b.batchCode} · {b.feedstockType} ({b.feedstockCode})</strong>
-                    <span>
-                      Input {b.inputKg} kg · Output {b.outputKg != null ? `${b.outputKg} kg (${b.yieldPct}% yield)` : "pending"} · {b.pyrolysisTempC}°C · {b.pyrolysisDurationMin} min
-                    </span>
+                    <strong>{b.batchCode} · {b.feedstockType}</strong>
+                    <span>{b.inputKg} kg → {b.outputKg != null ? `${b.outputKg} kg (${b.yieldPct}%)` : "—"} · {b.pyrolysisTempC}°C</span>
                   </div>
                   <div className="exp-row">
                     <span className="exp-pill">{b.status}</span>
                     {b.status === "PYROLYSIS" && (
                       <>
-                        <input
-                          className="exp-input"
-                          style={{ width: "110px" }}
-                          type="number"
-                          step="0.1"
-                          min="0"
-                          placeholder="Output kg"
-                          value={draft.outputKg}
-                          onChange={(e) => setBcOutputDrafts((prev) => ({ ...prev, [b.biocharId]: { ...draft, outputKg: e.target.value } }))}
-                        />
-                        <button type="button" className="exp-btn exp-btn-primary" onClick={() => handleCompleteBiochar(b)} disabled={saving}>Complete</button>
+                        <input className="exp-input" style={{ width: "100px" }} type="number" step="0.1" min="0" placeholder="kg" value={draft.outputKg} onChange={(e) => setBcOutputDrafts((prev) => ({ ...prev, [b.biocharId]: { ...draft, outputKg: e.target.value } }))} />
+                        <button type="button" className="exp-btn exp-btn-primary" onClick={() => handleCompleteBiochar(b)} disabled={saving}>{tx("Hoàn tất", "Complete")}</button>
                       </>
                     )}
                     {b.status === "COMPLETED" && (
-                      <button
-                        type="button"
-                        className="exp-btn"
-                        onClick={() => {
-                          setEnForm((prev) => ({ ...prev, biocharId: b.biocharId, biocharUsedKg: String(b.outputKg || b.inputKg) }));
-                          setStageTab("enrichment");
-                        }}
-                      >
-                        Enrich →
+                      <button type="button" className="exp-btn" onClick={() => { setEnForm((prev) => ({ ...prev, biocharId: b.biocharId, biocharUsedKg: String(b.outputKg || b.inputKg) })); setStageTab("enrichment"); }}>
+                        {tx("Ủ phối", "Enrich")} →
                       </button>
                     )}
-                    <button type="button" className="exp-btn exp-btn-danger" onClick={() => handleDeleteBiochar(b.biocharId)} disabled={saving}>Delete</button>
+                    <button type="button" className="exp-btn exp-btn-danger" onClick={() => handleDeleteBiochar(b.biocharId)} disabled={saving}>{t("common.delete")}</button>
                   </div>
                 </div>
               );
             })}
-            {biochars.length === 0 && <div className="exp-empty">No pyrolysis batches yet.</div>}
+            {biochars.length === 0 && <div className="exp-empty">{t("common.noData")}</div>}
           </div>
         </section>
       )}
@@ -489,111 +457,93 @@ export default function Biochar() {
         <>
           <section className="panel exp-section">
             <div className="exp-section-head">
-              <div><span className="exp-eyebrow">STAGE 3 · ENRICHMENT_BATCHES</span><h3>Nutrient &amp; microbial enrichment</h3></div>
+              <h3>{tx("Ủ phối dinh dưỡng", "Enrichment")}</h3>
             </div>
             <form className="exp-form-grid" onSubmit={handleCreateEnrichment}>
               <label className="exp-field">
-                Completed biochar batch
+                {tx("Lô Biochar", "Biochar batch")}
                 <select className="exp-select" required value={enForm.biocharId} onChange={(e) => setEnForm({ ...enForm, biocharId: e.target.value })}>
-                  <option value="">Select completed biochar…</option>
+                  <option value="">{tx("Chọn lô...", "Select...")}</option>
                   {completedBiochars.map((b) => (
                     <option key={b.biocharId} value={b.biocharId}>{b.batchCode} · {b.feedstockType} ({b.outputKg ?? b.inputKg} kg)</option>
                   ))}
                 </select>
               </label>
               <label className="exp-field">
-                Biochar used (kg)
+                {tx("Lượng dùng (kg)", "Used (kg)")}
                 <input className="exp-input" required type="number" step="0.1" min="0.1" value={enForm.biocharUsedKg} onChange={(e) => setEnForm({ ...enForm, biocharUsedKg: e.target.value })} />
               </label>
               <label className="exp-field">
-                Enrichment method
-                <input className="exp-input" required placeholder="e.g. Compost tea" value={enForm.enrichmentMethod} onChange={(e) => setEnForm({ ...enForm, enrichmentMethod: e.target.value })} />
+                {tx("Phương pháp", "Method")}
+                <input className="exp-input" required value={enForm.enrichmentMethod} onChange={(e) => setEnForm({ ...enForm, enrichmentMethod: e.target.value })} />
               </label>
               <label className="exp-field">
-                Duration (hours)
+                {tx("Thời gian (giờ)", "Hours")}
                 <input className="exp-input" required type="number" min="1" value={enForm.durationHours} onChange={(e) => setEnForm({ ...enForm, durationHours: e.target.value })} />
               </label>
               <div className="exp-row">
-                <button type="submit" className="exp-btn exp-btn-primary" disabled={saving || !siteId}>Start enrichment</button>
+                <button type="submit" className="exp-btn exp-btn-primary" disabled={saving || !siteId}>{tx("Bắt đầu ủ", "Start")}</button>
               </div>
             </form>
 
             <div className="exp-card-list">
               {enrichments.map((en) => (
-                <div
-                  className="exp-item-card"
-                  key={en.enrichmentId}
-                  style={selectedEnrichmentId === en.enrichmentId ? { borderColor: "#4c9365", background: "#f4faf5" } : undefined}
-                >
+                <div className="exp-item-card" key={en.enrichmentId} style={selectedEnrichmentId === en.enrichmentId ? { borderColor: "#4c9365", background: "#f4faf5" } : undefined}>
                   <div className="exp-item-main" style={{ cursor: "pointer" }} onClick={() => setSelectedEnrichmentId(en.enrichmentId)}>
-                    <strong>{en.batchCode} · {en.feedstockType} ({en.biocharCode})</strong>
-                    <span>
-                      {en.enrichmentMethod} · {en.durationHours}h · {en.biocharUsedKg} kg
-                      {en.latestResult ? ` · QC: pH ${en.latestResult.ph ?? "—"}, C ${en.latestResult.carbonPct ?? "—"}%` : " · No QC yet"}
-                    </span>
+                    <strong>{en.batchCode} · {en.feedstockType}</strong>
+                    <span>{en.enrichmentMethod} · {en.durationHours}h · {en.biocharUsedKg} kg</span>
                   </div>
                   <div className="exp-row">
                     <span className="exp-pill">{en.status}</span>
                     {en.latestResult && <QualityBadge value={en.latestResult.passed ? "PASS" : "PENDING"} />}
-                    <button type="button" className="exp-btn" onClick={() => setSelectedEnrichmentId(en.enrichmentId)}>QC &amp; Results</button>
+                    <button type="button" className="exp-btn" onClick={() => setSelectedEnrichmentId(en.enrichmentId)}>QC</button>
                     {en.status !== "RELEASED" && (
                       <button type="button" className="exp-btn exp-btn-primary" onClick={() => handleUpdateEnrichmentStatus(en.enrichmentId, "RELEASED")} disabled={saving}>
-                        Release
+                        {tx("Xuất lô", "Release")}
                       </button>
                     )}
-                    <button type="button" className="exp-btn exp-btn-danger" onClick={() => handleDeleteEnrichment(en.enrichmentId)} disabled={saving}>Delete</button>
+                    <button type="button" className="exp-btn exp-btn-danger" onClick={() => handleDeleteEnrichment(en.enrichmentId)} disabled={saving}>{t("common.delete")}</button>
                   </div>
                 </div>
               ))}
-              {enrichments.length === 0 && <div className="exp-empty">No enrichment batches yet. Complete a pyrolysis batch first.</div>}
+              {enrichments.length === 0 && <div className="exp-empty">{t("common.noData")}</div>}
             </div>
           </section>
 
           {selectedEnrichment && (
             <section className="panel exp-section">
               <div className="exp-section-head">
-                <div>
-                  <span className="exp-eyebrow">STAGE 4 · ENRICHMENT_RESULTS (QC &amp; SAFETY)</span>
-                  <h3>QC results for {selectedEnrichment.batchCode}</h3>
-                </div>
+                <h3>QC · {selectedEnrichment.batchCode}</h3>
                 <span className="exp-pill">{selectedEnrichment.status}</span>
               </div>
 
               <form className="exp-form-grid" onSubmit={handleAddResult}>
+                <label className="exp-field">pH <input className="exp-input" type="number" step="0.01" min="0" max="14" value={qcForm.ph} onChange={(e) => setQcForm({ ...qcForm, ph: e.target.value })} /></label>
+                <label className="exp-field">EC <input className="exp-input" type="number" step="0.01" min="0" value={qcForm.ec} onChange={(e) => setQcForm({ ...qcForm, ec: e.target.value })} /></label>
+                <label className="exp-field">Carbon (%) <input className="exp-input" type="number" step="0.1" min="0" max="100" value={qcForm.carbonPct} onChange={(e) => setQcForm({ ...qcForm, carbonPct: e.target.value })} /></label>
+                <label className="exp-field">{tx("Độ ẩm (%)", "Moisture (%)")} <input className="exp-input" type="number" step="0.1" min="0" max="100" value={qcForm.moisturePct} onChange={(e) => setQcForm({ ...qcForm, moisturePct: e.target.value })} /></label>
                 <label className="exp-field">
-                  pH <input className="exp-input" type="number" step="0.01" min="0" max="14" placeholder="8.2" value={qcForm.ph} onChange={(e) => setQcForm({ ...qcForm, ph: e.target.value })} />
-                </label>
-                <label className="exp-field">
-                  EC (mS/cm) <input className="exp-input" type="number" step="0.01" min="0" placeholder="1.15" value={qcForm.ec} onChange={(e) => setQcForm({ ...qcForm, ec: e.target.value })} />
-                </label>
-                <label className="exp-field">
-                  Carbon (%) <input className="exp-input" type="number" step="0.1" min="0" max="100" placeholder="68.5" value={qcForm.carbonPct} onChange={(e) => setQcForm({ ...qcForm, carbonPct: e.target.value })} />
-                </label>
-                <label className="exp-field">
-                  Moisture (%) <input className="exp-input" type="number" step="0.1" min="0" max="100" placeholder="6.0" value={qcForm.moisturePct} onChange={(e) => setQcForm({ ...qcForm, moisturePct: e.target.value })} />
-                </label>
-                <label className="exp-field">
-                  PAH check
+                  PAH
                   <select className="exp-select" value={qcForm.pahStatus} onChange={(e) => setQcForm({ ...qcForm, pahStatus: e.target.value })}>
-                    <option value="PENDING">Pending</option>
-                    <option value="COMPLIANT">Compliant</option>
-                    <option value="FAIL">Fail</option>
+                    <option value="PENDING">{tx("Chờ", "Pending")}</option>
+                    <option value="COMPLIANT">{tx("Đạt", "Compliant")}</option>
+                    <option value="FAIL">{tx("Không đạt", "Fail")}</option>
                   </select>
                 </label>
                 <label className="exp-field">
-                  Heavy metals
+                  {tx("Kim loại nặng", "Heavy metals")}
                   <select className="exp-select" value={qcForm.heavyMetalsStatus} onChange={(e) => setQcForm({ ...qcForm, heavyMetalsStatus: e.target.value })}>
-                    <option value="PENDING">Pending</option>
-                    <option value="PASS">Pass</option>
-                    <option value="FAIL">Fail</option>
+                    <option value="PENDING">{tx("Chờ", "Pending")}</option>
+                    <option value="PASS">{tx("Đạt", "Pass")}</option>
+                    <option value="FAIL">{tx("Không đạt", "Fail")}</option>
                   </select>
                 </label>
                 <label className="exp-field">
-                  Reviewed by
-                  <input className="exp-input" placeholder="Lab analyst" value={qcForm.reviewedBy} onChange={(e) => setQcForm({ ...qcForm, reviewedBy: e.target.value })} />
+                  {tx("Người kiểm tra", "Reviewer")}
+                  <input className="exp-input" value={qcForm.reviewedBy} onChange={(e) => setQcForm({ ...qcForm, reviewedBy: e.target.value })} />
                 </label>
                 <div className="exp-row">
-                  <button type="submit" className="exp-btn exp-btn-primary" disabled={saving}>Record QC result</button>
+                  <button type="submit" className="exp-btn exp-btn-primary" disabled={saving}>{t("common.save")}</button>
                 </div>
               </form>
 
@@ -601,27 +551,23 @@ export default function Biochar() {
                 {results.map((r) => (
                   <div className="exp-item-card" key={r.resultId}>
                     <div className="exp-item-main">
-                      <strong>pH {r.ph ?? "—"} · EC {r.ec ?? "—"} · Carbon {r.carbonPct ?? "—"}% · Moisture {r.moisturePct ?? "—"}%</strong>
-                      <span>
-                        Tested {new Date(r.testedAt).toLocaleString()}
-                        {r.reviewedBy ? ` · Reviewed by ${r.reviewedBy}` : ""}
-                      </span>
+                      <strong>pH {r.ph ?? "—"} · EC {r.ec ?? "—"} · C {r.carbonPct ?? "—"}%</strong>
+                      <span>{new Date(r.testedAt).toLocaleString()}</span>
                     </div>
                     <div className="exp-row">
                       <QualityBadge value={r.pahStatus} />
                       <QualityBadge value={r.heavyMetalsStatus} />
-                      <span className="exp-pill">{r.passed ? "PASSED" : "NOT PASSED"}</span>
+                      <span className="exp-pill">{r.passed ? tx("Đạt", "PASSED") : tx("Chưa đạt", "NOT PASSED")}</span>
                     </div>
                   </div>
                 ))}
-                {results.length === 0 && <div className="exp-empty">No QC results recorded for this enrichment batch yet.</div>}
+                {results.length === 0 && <div className="exp-empty">{t("common.noData")}</div>}
               </div>
             </section>
           )}
         </>
       )}
 
-      <PageFooter />
     </div>
   );
 }

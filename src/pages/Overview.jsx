@@ -17,7 +17,7 @@ import {
   Sprout,
   TrendingUp,
 } from "lucide-react";
-import { Intro, PageFooter } from "../components/Shared";
+import { Intro } from "../components/Shared";
 import { getExperiments } from "../services/experiments";
 import {
   downloadReportFile,
@@ -26,66 +26,40 @@ import {
   getReportingSummary,
   getReports,
 } from "../services/reporting";
+import { useLanguage } from "../i18n/LanguageContext";
 import "../styles/dashboard.css";
 
 const UUID_PATTERN = /^[\da-f-]{36}$/i;
 
-const PILLAR_TABS = [
-  { id: "technical", label: "Technical", category: "TECHNICAL" },
-  { id: "economic", label: "Economic", category: "ECONOMIC" },
-  { id: "environmental", label: "Environmental", category: "ENVIRONMENTAL" },
-];
+function localizeKpiLabel(kpi, tx) {
+  const map = {
+    MEAN_SQI: tx("SQI trung bình", "Mean SQI"),
+    SOIL_PH: tx("Độ pH đất", "Soil pH"),
+    CROP_YIELD: tx("Năng suất", "Crop yield"),
+    COST_PER_HA: tx("Chi phí / ha", "Cost per ha"),
+    BIOCHAR_COST: tx("Chi phí Biochar", "Biochar cost"),
+    NET_RETURN: tx("Lợi nhuận ròng", "Net return"),
+    CARBON_STORED: tx("Carbon lưu trữ", "Carbon stored"),
+    RESIDUE_REUSED: tx("Phụ phẩm tái dùng", "Residue reused"),
+    SOIL_MOISTURE_AVG: tx("Độ ẩm TB", "Mean moisture"),
+  };
+  return map[kpi.kpiCode] || kpi.label;
+}
 
 function findKpi(list, code) {
   if (!Array.isArray(list)) return null;
   return list.find((item) => item.kpiCode === code) || null;
 }
 
-function getSqiTier(score) {
+function getSqiTier(score, tx) {
   if (score == null || Number.isNaN(Number(score))) {
-    return {
-      key: "none",
-      label: "Chưa có dữ liệu",
-      pillClass: "dash-pill",
-      description: "Chưa có bản ghi cảm biến hợp lệ trong phạm vi đang chọn.",
-      color: "#9db0a4",
-    };
+    return { key: "none", label: tx("Chưa có dữ liệu", "No data"), pillClass: "dash-pill", color: "#9db0a4" };
   }
   const n = Number(score);
-  if (n >= 85) {
-    return {
-      key: "excellent",
-      label: "Rất tốt (Excellent)",
-      pillClass: "dash-pill dash-pill-green",
-      description: "Chất lượng đất đạt mức tối ưu, các chỉ số pH, ẩm độ và dữ liệu cảm biến ổn định.",
-      color: "#247750",
-    };
-  }
-  if (n >= 70) {
-    return {
-      key: "good",
-      label: "Tốt (Good)",
-      pillClass: "dash-pill dash-pill-green",
-      description: "Đất đang hỗ trợ cây trồng phát triển tốt; tiếp tục duy trì lịch tưới và theo dõi.",
-      color: "#3f8d5f",
-    };
-  }
-  if (n >= 50) {
-    return {
-      key: "fair",
-      label: "Trung bình (Fair)",
-      pillClass: "dash-pill dash-pill-amber",
-      description: "Một số chỉ số đất đang lệch ngưỡng tối ưu, nên kiểm tra thêm ở tab Soil Health.",
-      color: "#c58a2d",
-    };
-  }
-  return {
-    key: "attention",
-    label: "Cần chú ý (Low)",
-    pillClass: "dash-pill dash-pill-danger",
-    description: "Chất lượng đất thấp, cần rà soát tưới tiêu, độ pH hoặc bổ sung biochar.",
-    color: "#b53f3a",
-  };
+  if (n >= 85) return { key: "excellent", label: tx("Rất tốt", "Excellent"), pillClass: "dash-pill dash-pill-green", color: "#247750" };
+  if (n >= 70) return { key: "good", label: tx("Tốt", "Good"), pillClass: "dash-pill dash-pill-green", color: "#3f8d5f" };
+  if (n >= 50) return { key: "fair", label: tx("Trung bình", "Fair"), pillClass: "dash-pill dash-pill-amber", color: "#c58a2d" };
+  return { key: "attention", label: tx("Cần chú ý", "Low"), pillClass: "dash-pill dash-pill-danger", color: "#b53f3a" };
 }
 
 function formatMoney(value, currency = "USD") {
@@ -93,13 +67,6 @@ function formatMoney(value, currency = "USD") {
   const num = Number(value);
   if (currency === "VND") return `${num.toLocaleString("vi-VN")} ₫`;
   return `$${num.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
-}
-
-function formatBytes(bytes) {
-  if (!bytes) return "—";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 function reportTone(category) {
@@ -111,20 +78,25 @@ function reportTone(category) {
 
 export default function Overview() {
   const { gardenId } = useParams();
+  const { t, tx } = useLanguage();
 
   const [experiments, setExperiments] = useState([]);
   const [selectedExpId, setSelectedExpId] = useState("");
   const [selectedTreatmentId, setSelectedTreatmentId] = useState("");
-
   const [summary, setSummary] = useState(null);
   const [economicRows, setEconomicRows] = useState([]);
   const [reports, setReports] = useState([]);
   const [activePillar, setActivePillar] = useState("technical");
-
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+
+  const pillarTabs = useMemo(() => [
+    { id: "technical", label: tx("Kỹ thuật", "Technical"), category: "TECHNICAL" },
+    { id: "economic", label: tx("Kinh tế", "Economic"), category: "ECONOMIC" },
+    { id: "environmental", label: tx("Môi trường", "Environmental"), category: "ENVIRONMENTAL" },
+  ], [tx]);
 
   const garden = useMemo(() => {
     try {
@@ -147,31 +119,28 @@ export default function Overview() {
     [experiments, selectedExpId]
   );
 
-  const loadDashboard = useCallback(
-    async (expId, treatmentId) => {
-      if (!siteId) {
-        setLoading(false);
-        return;
-      }
-      setLoading(true);
-      setError("");
-      try {
-        const [summaryData, reportRows, econData] = await Promise.all([
-          getReportingSummary(siteId, expId || null, treatmentId || null),
-          getReports(siteId),
-          expId ? getEconomicResults(expId).catch(() => []) : Promise.resolve([]),
-        ]);
-        setSummary(summaryData);
-        setReports(Array.isArray(reportRows) ? reportRows : []);
-        setEconomicRows(Array.isArray(econData) ? econData : []);
-      } catch (err) {
-        setError(err.message || "Không thể tải dữ liệu Dashboard từ schema reporting.");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [siteId]
-  );
+  const loadDashboard = useCallback(async (expId, treatmentId) => {
+    if (!siteId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      const [summaryData, reportRows, econData] = await Promise.all([
+        getReportingSummary(siteId, expId || null, treatmentId || null),
+        getReports(siteId),
+        expId ? getEconomicResults(expId).catch(() => []) : Promise.resolve([]),
+      ]);
+      setSummary(summaryData);
+      setReports(Array.isArray(reportRows) ? reportRows : []);
+      setEconomicRows(Array.isArray(econData) ? econData : []);
+    } catch (err) {
+      setError(err.message || tx("Không thể tải dữ liệu.", "Could not load dashboard data."));
+    } finally {
+      setLoading(false);
+    }
+  }, [siteId, tx]);
 
   useEffect(() => {
     if (!siteId) {
@@ -187,12 +156,8 @@ export default function Overview() {
         const defaultExp = list.find((e) => e.status === "ACTIVE") || list[0];
         setSelectedExpId(defaultExp?.experimentId || "");
       })
-      .catch(() => {
-        if (active) setExperiments([]);
-      });
-    return () => {
-      active = false;
-    };
+      .catch(() => { if (active) setExperiments([]); });
+    return () => { active = false; };
   }, [siteId]);
 
   useEffect(() => {
@@ -211,11 +176,11 @@ export default function Overview() {
         format,
       });
       setReports((prev) => [created, ...prev]);
-      setNotice(`Đã tạo nhanh báo cáo "${created.title}" (${created.format}).`);
+      setNotice(tx(`Đã tạo "${created.title}".`, `Generated "${created.title}".`));
       window.setTimeout(() => setNotice(""), 4000);
       await downloadReportFile(created);
     } catch (err) {
-      setError(err.message || "Không thể xuất báo cáo.");
+      setError(err.message || tx("Không thể xuất báo cáo.", "Could not export report."));
     } finally {
       setBusy(false);
     }
@@ -226,7 +191,7 @@ export default function Overview() {
     try {
       await downloadReportFile(report);
     } catch (err) {
-      setError(err.message || "Không thể tải tệp báo cáo.");
+      setError(err.message || tx("Không thể tải báo cáo.", "Could not download report."));
     }
   }
 
@@ -236,7 +201,7 @@ export default function Overview() {
   const carbonKpi = findKpi(summary?.environmental, "CARBON_STORED");
 
   const sqiScore = sqiKpi?.metricValue != null ? Math.max(0, Math.min(100, Number(sqiKpi.metricValue))) : null;
-  const sqiTier = getSqiTier(sqiScore);
+  const sqiTier = getSqiTier(sqiScore, tx);
   const sqiDeg = sqiScore == null ? 0 : Math.round((sqiScore / 100) * 360);
 
   const plotCount = summary?.plotCount ?? garden?.slots ?? 0;
@@ -244,12 +209,10 @@ export default function Overview() {
   const sensorCoveragePct = plotCount > 0 ? Math.round((activePlots / plotCount) * 100) : 0;
 
   const activeKpis = summary?.[activePillar] || [];
-  const activePillarMeta = PILLAR_TABS.find((t) => t.id === activePillar) || PILLAR_TABS[0];
+  const activePillarMeta = pillarTabs.find((tab) => tab.id === activePillar) || pillarTabs[0];
 
   const maxAbsReturn = useMemo(() => {
-    const vals = economicRows
-      .map((r) => Math.abs(Number(r.netReturnPerHa || 0)))
-      .filter((n) => !Number.isNaN(n));
+    const vals = economicRows.map((r) => Math.abs(Number(r.netReturnPerHa || 0))).filter((n) => !Number.isNaN(n));
     return Math.max(1, ...vals);
   }, [economicRows]);
 
@@ -258,57 +221,37 @@ export default function Overview() {
 
   return (
     <div className="dash-page">
-      <Intro
-        title="Dashboard"
-        right={summary ? `${activePlots}/${plotCount} ô đất đang đo` : "Reporting Overview"}
-      />
+      <Intro right={summary ? `${activePlots}/${plotCount}` : null} />
 
-      {/* 1. Scope & Quick Export Toolbar */}
       <section className="dash-card dash-toolbar">
         <div className="dash-toolbar-top">
           <div className="dash-hero">
-            <span className="dash-eyebrow">
-              <BarChart3 size={12} /> Reporting Dashboard
-            </span>
-            <h2>
-              {summary?.siteName || garden?.name || "Garden Overview"} · {summary?.cropSeason || "All seasons"}
-            </h2>
-            <p>
-              Phạm vi đang hiển thị: <strong>{summary?.modelLabel || "All models"}</strong> ({plotCount} ô đất, {activePlots} cảm biến hoạt động).
-            </p>
+            <h2>{summary?.siteName || garden?.name || ""}</h2>
           </div>
-
           <div className="dash-toolbar-actions">
-            <Link className="dash-btn" to="/overview">
-              Tất cả khu vườn
-            </Link>
             <button
               type="button"
               className="dash-btn dash-btn-soft"
               onClick={() => handleQuickExport("FULL_SEASON", "PDF")}
               disabled={busy || !siteId}
             >
-              <Printer size={13} />
-              Xuất nhanh PDF
+              <Printer size={14} /> {tx("Xuất PDF", "Export PDF")}
             </button>
             <Link className="dash-btn dash-btn-primary" to={`${gardenBase}/reports`}>
-              Mở Reports Studio <ArrowRight size={13} />
+              {t("nav.reports")} <ArrowRight size={14} />
             </Link>
           </div>
         </div>
 
         <div className="dash-scope-row">
           <label className="dash-field">
-            <span>Thí nghiệm / Mùa vụ</span>
+            <span>{tx("Thí nghiệm", "Experiment")}</span>
             <select
               className="dash-select"
               value={selectedExpId}
-              onChange={(e) => {
-                setSelectedExpId(e.target.value);
-                setSelectedTreatmentId("");
-              }}
+              onChange={(e) => { setSelectedExpId(e.target.value); setSelectedTreatmentId(""); }}
             >
-              <option value="">Toàn bộ mùa vụ (Garden-wide)</option>
+              <option value="">{tx("Tất cả mùa vụ", "All seasons")}</option>
               {experiments.map((exp) => (
                 <option key={exp.experimentId} value={exp.experimentId}>
                   {exp.name} · {exp.cropSeason}
@@ -318,38 +261,29 @@ export default function Overview() {
           </label>
 
           <label className="dash-field">
-            <span>Nghiệm thức / Mô hình</span>
+            <span>{tx("Nghiệm thức", "Treatment")}</span>
             <select
               className="dash-select"
               value={selectedTreatmentId}
               onChange={(e) => setSelectedTreatmentId(e.target.value)}
               disabled={!selectedExperiment}
             >
-              <option value="">Tất cả nghiệm thức</option>
-              {(selectedExperiment?.treatments || []).map((t) => (
-                <option key={t.treatmentId} value={t.treatmentId}>
-                  {t.code} · {t.name}
+              <option value="">{tx("Tất cả", "All")}</option>
+              {(selectedExperiment?.treatments || []).map((tr) => (
+                <option key={tr.treatmentId} value={tr.treatmentId}>
+                  {tr.code} · {tr.name}
                 </option>
               ))}
             </select>
           </label>
 
           <div className="dash-scope-meta">
-            <span className="dash-pill dash-pill-green">
-              <span className="dash-live-dot" />
-              {loading
-                ? "Đang tổng hợp..."
-                : summary?.computedAt
-                  ? `Cập nhật ${new Date(summary.computedAt).toLocaleTimeString()}`
-                  : "Live reporting"}
-            </span>
             <button
               type="button"
               className="dash-btn dash-btn-icon"
               onClick={() => loadDashboard(selectedExpId, selectedTreatmentId)}
               disabled={loading || !siteId}
-              title="Làm mới dữ liệu"
-              aria-label="Làm mới dữ liệu"
+              aria-label={t("common.refresh")}
             >
               <RefreshCw size={14} className={loading ? "dash-spin" : ""} />
             </button>
@@ -357,159 +291,88 @@ export default function Overview() {
         </div>
       </section>
 
-      {notice && (
-        <div className="dash-banner dash-banner-success" role="status">
-          <CheckCircle2 size={15} />
-          <span>{notice}</span>
-        </div>
-      )}
+      {notice && <div className="dash-banner dash-banner-success" role="status"><CheckCircle2 size={15} /><span>{notice}</span></div>}
+      {error && <div className="dash-banner dash-banner-error" role="alert"><AlertCircle size={15} /><span>{error}</span></div>}
 
-      {error && (
-        <div className="dash-banner dash-banner-error" role="alert">
-          <AlertCircle size={15} />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {/* 2. Executive KPI Strip (5 cards from reporting.kpis) */}
-      <section className="dash-kpi-strip" aria-label="Chỉ số tổng quan">
+      <section className="dash-kpi-strip">
         <article className="dash-kpi">
           <div className="dash-kpi-top">
-            <span className="dash-kpi-label">Mean SQI</span>
-            <span className="dash-kpi-icon is-green">
-              <Sprout size={15} />
-            </span>
+            <span className="dash-kpi-label">SQI</span>
+            <span className="dash-kpi-icon is-green"><Sprout size={15} /></span>
           </div>
           <strong className="dash-kpi-val">{sqiKpi?.displayValue || "—"}</strong>
-          <span className="dash-kpi-sub">{sqiKpi?.deltaText || "Chưa có dữ liệu"}</span>
-          <div className="dash-bar">
-            <span style={{ width: `${sqiScore ?? 0}%` }} />
-          </div>
+          <div className="dash-bar"><span style={{ width: `${sqiScore ?? 0}%` }} /></div>
         </article>
 
         <article className="dash-kpi">
           <div className="dash-kpi-top">
-            <span className="dash-kpi-label">Phủ sóng cảm biến</span>
-            <span className="dash-kpi-icon is-amber">
-              <Radio size={15} />
-            </span>
+            <span className="dash-kpi-label">{tx("Cảm biến", "Sensors")}</span>
+            <span className="dash-kpi-icon is-amber"><Radio size={15} /></span>
           </div>
-          <strong className="dash-kpi-val">
-            {activePlots}/{plotCount}
-          </strong>
-          <span className="dash-kpi-sub">{sensorCoveragePct}% ô đất có node ACTIVE</span>
-          <div className="dash-bar is-amber">
-            <span style={{ width: `${sensorCoveragePct}%` }} />
-          </div>
+          <strong className="dash-kpi-val">{activePlots}/{plotCount}</strong>
+          <div className="dash-bar is-amber"><span style={{ width: `${sensorCoveragePct}%` }} /></div>
         </article>
 
         <article className="dash-kpi">
           <div className="dash-kpi-top">
-            <span className="dash-kpi-label">Năng suất (Yield)</span>
-            <span className="dash-kpi-icon is-green">
-              <TrendingUp size={15} />
-            </span>
+            <span className="dash-kpi-label">{tx("Năng suất", "Yield")}</span>
+            <span className="dash-kpi-icon is-green"><TrendingUp size={15} /></span>
           </div>
           <strong className="dash-kpi-val">{yieldKpi?.displayValue || "—"}</strong>
-          <span className="dash-kpi-sub">{yieldKpi?.deltaText || "Chưa nhập năng suất"}</span>
-          <div className="dash-bar">
-            <span style={{ width: yieldKpi?.metricValue ? "100%" : "0%" }} />
-          </div>
         </article>
 
         <article className="dash-kpi">
           <div className="dash-kpi-top">
-            <span className="dash-kpi-label">Lợi nhuận ròng</span>
-            <span className="dash-kpi-icon is-blue">
-              <DollarSign size={15} />
-            </span>
+            <span className="dash-kpi-label">{tx("Lợi nhuận", "Net Return")}</span>
+            <span className="dash-kpi-icon is-blue"><DollarSign size={15} /></span>
           </div>
           <strong className="dash-kpi-val">{netReturnKpi?.displayValue || "—"}</strong>
-          <span className="dash-kpi-sub">{netReturnKpi?.deltaText || "Nhập ở mục Kinh tế"}</span>
-          <div className="dash-bar is-blue">
-            <span style={{ width: netReturnKpi?.metricValue != null ? "100%" : "0%" }} />
-          </div>
         </article>
 
         <article className="dash-kpi">
           <div className="dash-kpi-top">
-            <span className="dash-kpi-label">Carbon lưu trữ</span>
-            <span className="dash-kpi-icon is-teal">
-              <Leaf size={15} />
-            </span>
+            <span className="dash-kpi-label">Carbon</span>
+            <span className="dash-kpi-icon is-teal"><Leaf size={15} /></span>
           </div>
           <strong className="dash-kpi-val">{carbonKpi?.displayValue || "—"}</strong>
-          <span className="dash-kpi-sub">{carbonKpi?.deltaText || "0 lô biochar"}</span>
-          <div className="dash-bar is-teal">
-            <span style={{ width: Number(carbonKpi?.metricValue || 0) > 0 ? "100%" : "0%" }} />
-          </div>
         </article>
       </section>
 
-      {/* 3. Primary Grid: SQI Ring + 3-Pillar KPI Matrix */}
       <section className="dash-primary-grid">
         <article className="dash-card">
           <div className="dash-card-head">
-            <div>
-              <span className="dash-eyebrow">Soil Quality Index</span>
-              <h3>Sức khỏe đất tổng thể</h3>
-            </div>
-            <Link className="dash-link" to={`${gardenBase}/health`}>
-              Chi tiết SQI <ArrowRight size={13} />
-            </Link>
+            <h3>{tx("Sức khỏe đất", "Soil Health")}</h3>
+            <Link className="dash-link" to={`${gardenBase}/health`}>{tx("Chi tiết", "Details")} <ArrowRight size={13} /></Link>
           </div>
 
           <div className="dash-sqi-body">
             <div
               className="dash-sqi-ring"
-              style={{
-                background: `conic-gradient(${sqiTier.color} 0deg ${sqiDeg}deg, #eaf0ea ${sqiDeg}deg 360deg)`,
-              }}
-              aria-label={sqiScore != null ? `Mean SQI ${sqiScore} trên 100` : "Chưa có điểm SQI"}
+              style={{ background: `conic-gradient(${sqiTier.color} 0deg ${sqiDeg}deg, #eaf0ea ${sqiDeg}deg 360deg)` }}
             >
               <div className="dash-sqi-ring-inner">
                 <strong>{sqiScore != null ? Math.round(sqiScore) : "—"}</strong>
                 <span>/ 100</span>
               </div>
             </div>
-
             <div className="dash-sqi-copy">
               <span className={sqiTier.pillClass}>{sqiTier.label}</span>
-              <p>{sqiTier.description}</p>
-              <span className="dash-kpi-sub">{sqiKpi?.deltaText || "Đang chờ dữ liệu cảm biến"}</span>
             </div>
           </div>
 
           <div className="dash-sqi-scale">
-            <div className={`dash-sqi-tier ${sqiTier.key === "attention" ? "is-current" : ""}`}>
-              <span>Cần chú ý</span>
-              <b>0–49</b>
-            </div>
-            <div className={`dash-sqi-tier ${sqiTier.key === "fair" ? "is-current" : ""}`}>
-              <span>Trung bình</span>
-              <b>50–69</b>
-            </div>
-            <div className={`dash-sqi-tier ${sqiTier.key === "good" ? "is-current" : ""}`}>
-              <span>Tốt</span>
-              <b>70–84</b>
-            </div>
-            <div className={`dash-sqi-tier ${sqiTier.key === "excellent" ? "is-current" : ""}`}>
-              <span>Rất tốt</span>
-              <b>85–100</b>
-            </div>
+            <div className={`dash-sqi-tier ${sqiTier.key === "attention" ? "is-current" : ""}`}><span>{tx("Thấp", "Low")}</span><b>0–49</b></div>
+            <div className={`dash-sqi-tier ${sqiTier.key === "fair" ? "is-current" : ""}`}><span>{tx("TB", "Fair")}</span><b>50–69</b></div>
+            <div className={`dash-sqi-tier ${sqiTier.key === "good" ? "is-current" : ""}`}><span>{tx("Tốt", "Good")}</span><b>70–84</b></div>
+            <div className={`dash-sqi-tier ${sqiTier.key === "excellent" ? "is-current" : ""}`}><span>{tx("Rất tốt", "Best")}</span><b>85–100</b></div>
           </div>
         </article>
 
         <article className="dash-card">
           <div className="dash-card-head">
-            <div>
-              <span className="dash-eyebrow">Reporting KPIs</span>
-              <h3>Chi tiết 3 trụ cột đánh giá</h3>
-              <p>Tổng hợp trực tiếp từ bảng cảm biến, biochar và kết quả kinh tế.</p>
-            </div>
-
-            <div className="dash-matrix-tabs" role="tablist" aria-label="Chọn trụ cột KPI">
-              {PILLAR_TABS.map((tab) => (
+            <h3>{tx("Chỉ số KPI", "KPI Breakdown")}</h3>
+            <div className="dash-matrix-tabs" role="tablist">
+              {pillarTabs.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
@@ -525,67 +388,36 @@ export default function Overview() {
           </div>
 
           <div className="dash-matrix-grid">
-            {activeKpis.length > 0 ? (
-              activeKpis.map((kpi) => (
-                <div className="dash-matrix-item" key={kpi.kpiCode}>
-                  <span>{kpi.label}</span>
-                  <strong>{kpi.displayValue}</strong>
-                  <small>{kpi.deltaText || kpi.unit || "—"}</small>
-                </div>
-              ))
-            ) : (
+            {activeKpis.length > 0 ? activeKpis.map((kpi) => (
+              <div className="dash-matrix-item" key={kpi.kpiCode}>
+                <span>{localizeKpiLabel(kpi, tx)}</span>
+                <strong>{kpi.displayValue}</strong>
+              </div>
+            )) : (
               <div className="dash-matrix-item" style={{ gridColumn: "1 / -1" }}>
-                <span>Trạng thái</span>
-                <strong>{loading ? "Đang tải..." : "—"}</strong>
-                <small>Chưa có dữ liệu KPI cho nhóm này.</small>
+                <strong>{loading ? t("common.loading") : "—"}</strong>
               </div>
             )}
           </div>
 
           <div className="dash-matrix-foot">
-            <span>
-              Xuất nhanh trụ cột <strong>{activePillarMeta.label}</strong> cho phạm vi hiện tại:
-            </span>
             <div className="dash-toolbar-actions">
-              <button
-                type="button"
-                className="dash-btn"
-                onClick={() => handleQuickExport(activePillarMeta.category, "PDF")}
-                disabled={busy || !siteId}
-              >
-                <Printer size={12} /> In / PDF
+              <button type="button" className="dash-btn" onClick={() => handleQuickExport(activePillarMeta.category, "PDF")} disabled={busy || !siteId}>
+                <Printer size={13} /> PDF
               </button>
-              <button
-                type="button"
-                className="dash-btn"
-                onClick={() => handleQuickExport(activePillarMeta.category, "EXCEL")}
-                disabled={busy || !siteId}
-              >
-                <FileSpreadsheet size={12} /> Excel (CSV)
+              <button type="button" className="dash-btn" onClick={() => handleQuickExport(activePillarMeta.category, "EXCEL")} disabled={busy || !siteId}>
+                <FileSpreadsheet size={13} /> Excel
               </button>
             </div>
           </div>
         </article>
       </section>
 
-      {/* 4. Secondary Grid: Economic Results Comparison + Recent Saved Reports */}
       <section className="dash-secondary-grid">
         <article className="dash-card">
           <div className="dash-card-head">
-            <div>
-              <span className="dash-eyebrow">
-                <DollarSign size={12} /> Economic Results
-              </span>
-              <h3>So sánh hiệu quả kinh tế theo nghiệm thức</h3>
-              <p>
-                {selectedExperiment
-                  ? `${selectedExperiment.name} · ${selectedExperiment.cropSeason}`
-                  : "Chọn một thí nghiệm ở thanh trên để xem so sánh kinh tế."}
-              </p>
-            </div>
-            <Link className="dash-link" to={`${gardenBase}/reports`}>
-              Nhập / sửa dữ liệu <ArrowRight size={13} />
-            </Link>
+            <h3>{tx("Hiệu quả kinh tế", "Economic Results")}</h3>
+            <Link className="dash-link" to={`${gardenBase}/reports`}>{tx("Nhập liệu", "Edit")} <ArrowRight size={13} /></Link>
           </div>
 
           {economicRows.length > 0 ? (
@@ -593,56 +425,30 @@ export default function Overview() {
               {economicRows.map((row) => {
                 const net = Number(row.netReturnPerHa || 0);
                 const pct = Math.min(100, Math.round((Math.abs(net) / maxAbsReturn) * 100));
-                const label = row.treatmentCode
-                  ? `${row.treatmentCode} · ${row.treatmentName || ""}`
-                  : "Toàn thí nghiệm";
+                const label = row.treatmentCode ? `${row.treatmentCode} · ${row.treatmentName || ""}` : tx("Toàn thí nghiệm", "Whole experiment");
                 return (
                   <div className="dash-econ-row" key={row.resultId}>
                     <div className="dash-econ-row-top">
                       <strong>{label}</strong>
-                      <span className={net < 0 ? "is-neg" : ""}>
-                        {formatMoney(row.netReturnPerHa, row.currency)} / ha
-                      </span>
+                      <span className={net < 0 ? "is-neg" : ""}>{formatMoney(row.netReturnPerHa, row.currency)}/ha</span>
                     </div>
-                    <div className={`dash-bar ${net < 0 ? "is-amber" : "is-blue"}`}>
-                      <span style={{ width: `${pct}%` }} />
-                    </div>
-                    <div className="dash-econ-row-meta">
-                      <span>Năng suất: {row.cropYieldTHa != null ? `${row.cropYieldTHa} t/ha` : "—"}</span>
-                      <span>Chi phí: {formatMoney(row.inputCostPerHa, row.currency)}</span>
-                      <span>Doanh thu: {formatMoney(row.revenuePerHa, row.currency)}</span>
-                    </div>
+                    <div className={`dash-bar ${net < 0 ? "is-amber" : "is-blue"}`}><span style={{ width: `${pct}%` }} /></div>
                   </div>
                 );
               })}
             </div>
           ) : (
             <div className="dash-empty">
-              <strong>Chưa có dữ liệu kinh tế</strong>
-              <p>
-                {selectedExperiment
-                  ? "Thí nghiệm này chưa có bản ghi năng suất & chi phí. Bạn có thể nhập nhanh trong trang Reports."
-                  : "Chưa chọn thí nghiệm nào để tổng hợp bảng economic_results."}
-              </p>
-              <Link className="dash-btn dash-btn-soft" to={`${gardenBase}/reports`}>
-                Đi tới Reports để nhập dữ liệu
-              </Link>
+              <strong>{t("common.noData")}</strong>
+              <Link className="dash-btn dash-btn-soft" to={`${gardenBase}/reports`}>{tx("Nhập dữ liệu kinh tế", "Add economic data")}</Link>
             </div>
           )}
         </article>
 
         <article className="dash-card">
           <div className="dash-card-head">
-            <div>
-              <span className="dash-eyebrow">
-                <FileText size={12} /> Saved Reports
-              </span>
-              <h3>Báo cáo xuất gần đây</h3>
-              <p>{reports.length} bản chụp đã lưu trong `reporting.reports`.</p>
-            </div>
-            <Link className="dash-link" to={`${gardenBase}/reports`}>
-              Xem tất cả <ArrowRight size={13} />
-            </Link>
+            <h3>{tx("Báo cáo gần đây", "Recent Reports")}</h3>
+            <Link className="dash-link" to={`${gardenBase}/reports`}>{t("common.all")} <ArrowRight size={13} /></Link>
           </div>
 
           {recentReports.length > 0 ? (
@@ -651,24 +457,12 @@ export default function Overview() {
                 const { cls, Icon: DocIcon } = reportTone(report.category);
                 return (
                   <div className="dash-report-row" key={report.reportId}>
-                    <span className={`dash-report-icon ${cls}`}>
-                      <DocIcon size={15} />
-                    </span>
+                    <span className={`dash-report-icon ${cls}`}><DocIcon size={15} /></span>
                     <div className="dash-report-info">
                       <strong>{report.title}</strong>
-                      <span>
-                        {report.cropSeason || "All seasons"} · {report.modelLabel || "All models"} ·{" "}
-                        {formatBytes(report.fileSizeBytes)}
-                      </span>
                     </div>
                     <span className="dash-format-tag">{report.format}</span>
-                    <button
-                      type="button"
-                      className="dash-btn dash-btn-icon"
-                      onClick={() => handleDownload(report)}
-                      title="Tải / In báo cáo"
-                      aria-label={`Tải ${report.title}`}
-                    >
+                    <button type="button" className="dash-btn dash-btn-icon" onClick={() => handleDownload(report)} aria-label={report.title}>
                       <Download size={14} />
                     </button>
                   </div>
@@ -677,22 +471,14 @@ export default function Overview() {
             </div>
           ) : (
             <div className="dash-empty">
-              <strong>Chưa có báo cáo nào được lưu</strong>
-              <p>Tạo bản chụp Full Season PDF đầu tiên ngay tại đây hoặc từ trang Reports.</p>
-              <button
-                type="button"
-                className="dash-btn dash-btn-primary"
-                onClick={() => handleQuickExport("FULL_SEASON", "PDF")}
-                disabled={busy || !siteId}
-              >
-                <Printer size={13} /> Tạo Full Report đầu tiên
+              <strong>{t("common.noData")}</strong>
+              <button type="button" className="dash-btn dash-btn-primary" onClick={() => handleQuickExport("FULL_SEASON", "PDF")} disabled={busy || !siteId}>
+                <Printer size={13} /> {tx("Tạo báo cáo", "Generate report")}
               </button>
             </div>
           )}
         </article>
       </section>
-
-      <PageFooter />
     </div>
   );
 }

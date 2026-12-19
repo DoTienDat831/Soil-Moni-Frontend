@@ -1560,3 +1560,24 @@ button {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* Global minimalist cleanup: hide redundant micro eyebrows & demo footers */
+.exp-eyebrow,
+.dq-eyebrow,
+.sqi-eyebrow,
+.lab-eyebrow,
+.profile-eyebrow,
+.directory-eyebrow,
+.garden-eyebrow,
+.dash-eyebrow,
+.rpt-eyebrow,
+.page-footer,
+.sqi-demo-notice,
+.lab-demo-note,
+.plans-demo-note,
+.market-demo-note,
+.dashboard-demo-note,
+.actions-disclaimer {
+  display: none !important;
+}

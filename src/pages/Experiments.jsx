@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import Icon from "../components/Icon";
+import { useLanguage } from "../i18n/LanguageContext";
 import { Intro, PageFooter } from "../components/Shared";
 import { getEnrichmentBatches } from "../services/biochar";
 import {
@@ -26,6 +27,7 @@ const BLANK_STAGE = { stageName: "", stageOrder: "1", startedAt: "", endedAt: ""
 
 export default function Experiments() {
   const { gardenId } = useParams();
+  const { t, tx } = useLanguage();
   const [garden, setGarden] = useState(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem("soilMonitorActiveGarden") || "null");
@@ -89,7 +91,7 @@ export default function Experiments() {
     [experiments, selectedExpId]
   );
 
-  const plots = garden?.beds || [];
+  const plots = useMemo(() => garden?.beds || [], [garden?.beds]);
 
   useEffect(() => {
     if (!selectedExp) {
@@ -293,19 +295,15 @@ export default function Experiments() {
   return (
     <div className="exp-page">
       <div className="exp-heading">
-        <div>
-          <span className="exp-eyebrow">TRIAL DESIGN</span>
-          <h2>Manage experiments and treatments.</h2>
-          <p>Assign released biochar batches to plots and track growth stages alongside SQI.</p>
-        </div>
+        <div />
         <div className="exp-row">
           {siteId && (
             <Link className="exp-btn" to={`/garden/${siteId}/health`}>
-              <Icon name="leaf" size={16} /> View SQI comparison
+              <Icon name="leaf" size={16} /> SQI
             </Link>
           )}
           <button type="button" className="exp-btn exp-btn-primary" onClick={() => setShowExpForm((v) => !v)} disabled={!siteId}>
-            <Icon name="plus" size={16} /> {showExpForm ? "Close form" : "New experiment"}
+            <Icon name="plus" size={16} /> {showExpForm ? t("common.close") : tx("Tạo thí nghiệm", "New experiment")}
           </button>
         </div>
       </div>
@@ -315,88 +313,85 @@ export default function Experiments() {
 
       {showExpForm && (
         <form className="panel exp-section" onSubmit={handleCreateExperiment}>
-          <div className="exp-section-head"><h3>Create experiment</h3></div>
+          <div className="exp-section-head"><h3>{tx("Tạo thí nghiệm", "Create experiment")}</h3></div>
           <div className="exp-form-grid">
             <label className="exp-field">
-              Experiment name
-              <input className="exp-input" required placeholder="e.g. Biochar Dosage Trial" value={expForm.name} onChange={(e) => setExpForm({ ...expForm, name: e.target.value })} />
+              {tx("Tên thí nghiệm", "Experiment name")}
+              <input className="exp-input" required value={expForm.name} onChange={(e) => setExpForm({ ...expForm, name: e.target.value })} />
             </label>
             <label className="exp-field">
-              Crop season
-              <input className="exp-input" required placeholder="e.g. Autumn 2026" value={expForm.cropSeason} onChange={(e) => setExpForm({ ...expForm, cropSeason: e.target.value })} />
+              {tx("Mùa vụ", "Crop season")}
+              <input className="exp-input" required value={expForm.cropSeason} onChange={(e) => setExpForm({ ...expForm, cropSeason: e.target.value })} />
             </label>
             <label className="exp-field">
-              Crop name
-              <input className="exp-input" placeholder="e.g. Tomatoes" value={expForm.cropName} onChange={(e) => setExpForm({ ...expForm, cropName: e.target.value })} />
+              {tx("Cây trồng", "Crop name")}
+              <input className="exp-input" value={expForm.cropName} onChange={(e) => setExpForm({ ...expForm, cropName: e.target.value })} />
             </label>
             <label className="exp-field">
-              Start date
+              {tx("Ngày bắt đầu", "Start date")}
               <input className="exp-input" type="date" value={expForm.startDate} onChange={(e) => setExpForm({ ...expForm, startDate: e.target.value })} />
             </label>
             <label className="exp-field">
-              End date
+              {tx("Ngày kết thúc", "End date")}
               <input className="exp-input" type="date" value={expForm.endDate} onChange={(e) => setExpForm({ ...expForm, endDate: e.target.value })} />
             </label>
             <label className="exp-field">
-              Status
+              {tx("Trạng thái", "Status")}
               <select className="exp-select" value={expForm.status} onChange={(e) => setExpForm({ ...expForm, status: e.target.value })}>
-                <option value="DRAFT">Draft</option>
-                <option value="ACTIVE">Active</option>
-                <option value="COMPLETED">Completed</option>
+                <option value="DRAFT">{tx("Nháp", "Draft")}</option>
+                <option value="ACTIVE">{tx("Đang chạy", "Active")}</option>
+                <option value="COMPLETED">{tx("Hoàn thành", "Completed")}</option>
               </select>
             </label>
           </div>
           <div className="exp-row">
-            <button type="submit" className="exp-btn exp-btn-primary" disabled={saving}>{saving ? "Creating…" : "Create experiment"}</button>
-            <button type="button" className="exp-btn" onClick={() => setShowExpForm(false)}>Cancel</button>
+            <button type="submit" className="exp-btn exp-btn-primary" disabled={saving}>{saving ? t("common.saving") : t("common.create")}</button>
+            <button type="button" className="exp-btn" onClick={() => setShowExpForm(false)}>{t("common.cancel")}</button>
           </div>
         </form>
       )}
 
       <section className="panel exp-section">
         <div className="exp-section-head">
-          <div>
-            <span className="exp-eyebrow">ACTIVE TRIAL</span>
-            <h3>Selected experiment</h3>
-          </div>
+          <h3>{tx("Thí nghiệm đang chọn", "Selected experiment")}</h3>
           {experiments.length > 0 && (
             <div className="exp-row">
-              <select className="exp-select" aria-label="Select experiment" value={selectedExpId} onChange={(e) => setSelectedExpId(e.target.value)}>
+              <select className="exp-select" value={selectedExpId} onChange={(e) => setSelectedExpId(e.target.value)}>
                 {experiments.map((exp) => (
                   <option key={exp.experimentId} value={exp.experimentId}>
-                    {exp.name} · {exp.cropSeason} ({exp.status})
+                    {exp.name} · {exp.cropSeason}
                   </option>
                 ))}
               </select>
               {selectedExp && (
                 <>
-                  <select className="exp-select" aria-label="Experiment status" value={selectedExp.status} onChange={(e) => handleStatusChange(e.target.value)} disabled={saving}>
-                    <option value="DRAFT">Draft</option>
-                    <option value="ACTIVE">Active</option>
-                    <option value="COMPLETED">Completed</option>
+                  <select className="exp-select" value={selectedExp.status} onChange={(e) => handleStatusChange(e.target.value)} disabled={saving}>
+                    <option value="DRAFT">{tx("Nháp", "Draft")}</option>
+                    <option value="ACTIVE">{tx("Đang chạy", "Active")}</option>
+                    <option value="COMPLETED">{tx("Hoàn thành", "Completed")}</option>
                   </select>
-                  <button type="button" className="exp-btn exp-btn-danger" onClick={handleDeleteExperiment} disabled={saving}>Delete</button>
+                  <button type="button" className="exp-btn exp-btn-danger" onClick={handleDeleteExperiment} disabled={saving}>{t("common.delete")}</button>
                 </>
               )}
             </div>
           )}
         </div>
 
-        {loading && <div className="exp-empty">Loading experiments…</div>}
-        {!loading && !selectedExp && (
-          <div className="exp-empty">No experiments yet. Click "New experiment" to start designing your first trial.</div>
-        )}
+        {loading && <div className="exp-empty">{t("common.loading")}</div>}
+        {!loading && !selectedExp && <div className="exp-empty">{t("common.noData")}</div>}
         {selectedExp && (
           <div className="exp-item-card">
             <div className="exp-item-main">
               <strong>{selectedExp.name}</strong>
               <span>
-                Season: {selectedExp.cropSeason}
-                {selectedExp.cropName ? ` · Crop: ${selectedExp.cropName}` : ""}
+                {selectedExp.cropSeason}
+                {selectedExp.cropName ? ` · ${selectedExp.cropName}` : ""}
                 {selectedExp.startDate ? ` · ${selectedExp.startDate}${selectedExp.endDate ? ` → ${selectedExp.endDate}` : ""}` : ""}
               </span>
             </div>
-            <span className={`exp-pill status-${selectedExp.status}`}>{selectedExp.status}</span>
+            <span className={`exp-pill status-${selectedExp.status}`}>
+              {selectedExp.status === "ACTIVE" ? tx("Đang chạy", "Active") : selectedExp.status === "COMPLETED" ? tx("Hoàn thành", "Completed") : tx("Nháp", "Draft")}
+            </span>
           </div>
         )}
       </section>
@@ -405,89 +400,83 @@ export default function Experiments() {
         <>
           <section className="panel exp-section">
             <div className="exp-section-head">
-              <div>
-                <span className="exp-eyebrow">TREATMENTS &amp; BIOCHAR DOSAGE</span>
-                <h3>Treatments ({selectedExp.treatments?.length || 0})</h3>
-              </div>
+              <h3>{tx("Nghiệm thức", "Treatments")} ({selectedExp.treatments?.length || 0})</h3>
               <button type="button" className="exp-btn" onClick={() => setShowTreatmentForm((v) => !v)}>
-                <Icon name="plus" size={16} /> {showTreatmentForm ? "Close" : "Add treatment"}
+                <Icon name="plus" size={16} /> {showTreatmentForm ? t("common.close") : tx("Thêm nghiệm thức", "Add treatment")}
               </button>
             </div>
 
             {showTreatmentForm && (
               <form className="exp-form-grid" onSubmit={handleCreateTreatment}>
                 <label className="exp-field">
-                  Code
-                  <input className="exp-input" required placeholder="e.g. T0, T1" value={treatmentForm.code} onChange={(e) => setTreatmentForm({ ...treatmentForm, code: e.target.value })} />
+                  {tx("Mã", "Code")}
+                  <input className="exp-input" required placeholder="T0, T1" value={treatmentForm.code} onChange={(e) => setTreatmentForm({ ...treatmentForm, code: e.target.value })} />
                 </label>
                 <label className="exp-field">
-                  Name
-                  <input className="exp-input" required placeholder="e.g. Biochar · 5%" value={treatmentForm.name} onChange={(e) => setTreatmentForm({ ...treatmentForm, name: e.target.value })} />
+                  {tx("Tên", "Name")}
+                  <input className="exp-input" required placeholder="Biochar 5%" value={treatmentForm.name} onChange={(e) => setTreatmentForm({ ...treatmentForm, name: e.target.value })} />
                 </label>
                 <label className="exp-field">
-                  Amendment type
+                  {tx("Loại cải tạo", "Amendment")}
                   <select className="exp-select" value={treatmentForm.amendmentType} onChange={(e) => setTreatmentForm({ ...treatmentForm, amendmentType: e.target.value })}>
-                    <option value="NONE">None (Control)</option>
-                    <option value="COMPOST">Compost</option>
+                    <option value="NONE">{tx("Đối chứng", "Control")}</option>
+                    <option value="COMPOST">{tx("Phân hữu cơ", "Compost")}</option>
                     <option value="BIOCHAR">Biochar</option>
-                    <option value="MIXED">Mixed</option>
+                    <option value="MIXED">{tx("Hỗn hợp", "Mixed")}</option>
                   </select>
                 </label>
                 <label className="exp-field">
-                  Dose value
-                  <input className="exp-input" type="number" step="0.1" min="0" placeholder="5" value={treatmentForm.biocharDoseValue} onChange={(e) => setTreatmentForm({ ...treatmentForm, biocharDoseValue: e.target.value })} />
+                  {tx("Liều lượng", "Dose")}
+                  <input className="exp-input" type="number" step="0.1" min="0" value={treatmentForm.biocharDoseValue} onChange={(e) => setTreatmentForm({ ...treatmentForm, biocharDoseValue: e.target.value })} />
                 </label>
                 <label className="exp-field">
-                  Unit
-                  <input className="exp-input" placeholder="t/ha or %" value={treatmentForm.biocharDoseUnit} onChange={(e) => setTreatmentForm({ ...treatmentForm, biocharDoseUnit: e.target.value })} />
+                  {tx("Đơn vị", "Unit")}
+                  <input className="exp-input" placeholder="t/ha" value={treatmentForm.biocharDoseUnit} onChange={(e) => setTreatmentForm({ ...treatmentForm, biocharDoseUnit: e.target.value })} />
                 </label>
                 <label className="exp-field-check">
                   <input type="checkbox" checked={treatmentForm.control} disabled={hasControl && !treatmentForm.control} onChange={(e) => setTreatmentForm({ ...treatmentForm, control: e.target.checked })} />
-                  Control baseline {hasControl ? "(already set)" : ""}
+                  {tx("Lô đối chứng", "Control baseline")}
                 </label>
                 <div className="exp-row">
-                  <button type="submit" className="exp-btn exp-btn-primary" disabled={saving}>Save treatment</button>
+                  <button type="submit" className="exp-btn exp-btn-primary" disabled={saving}>{t("common.save")}</button>
                 </div>
               </form>
             )}
 
             <div className="exp-card-list">
-              {(selectedExp.treatments || []).map((t) => {
-                const plotCount = (selectedExp.applications || []).filter((a) => a.treatmentId === t.treatmentId).length;
+              {(selectedExp.treatments || []).map((tr) => {
+                const plotCount = (selectedExp.applications || []).filter((a) => a.treatmentId === tr.treatmentId).length;
                 return (
-                  <div className="exp-item-card" key={t.treatmentId}>
+                  <div className="exp-item-card" key={tr.treatmentId}>
                     <div className="exp-item-main">
-                      <strong>{t.code} · {t.name}</strong>
+                      <strong>{tr.code} · {tr.name}</strong>
                       <span>
-                        {t.amendmentType}
-                        {t.biocharDoseValue != null ? ` · ${t.biocharDoseValue} ${t.biocharDoseUnit || ""}` : ""}
-                        {" · "}{plotCount} {plotCount === 1 ? "plot" : "plots"} assigned
+                        {tr.amendmentType}
+                        {tr.biocharDoseValue != null ? ` · ${tr.biocharDoseValue} ${tr.biocharDoseUnit || ""}` : ""}
+                        {" · "}{plotCount} {tx("ô đất", "plots")}
                       </span>
                     </div>
                     <div className="exp-row">
-                      {t.control && <span className="exp-pill is-control">Control</span>}
-                      <button type="button" className="exp-btn exp-btn-danger" onClick={() => handleDeleteTreatment(t.treatmentId)} disabled={saving}>Remove</button>
+                      {tr.control && <span className="exp-pill is-control">{tx("Đối chứng", "Control")}</span>}
+                      <button type="button" className="exp-btn exp-btn-danger" onClick={() => handleDeleteTreatment(tr.treatmentId)} disabled={saving}>{t("common.delete")}</button>
                     </div>
                   </div>
                 );
               })}
               {(!selectedExp.treatments || selectedExp.treatments.length === 0) && (
-                <div className="exp-empty">Add at least a Control treatment and one Biochar/Compost treatment to compare SQI.</div>
+                <div className="exp-empty">{t("common.noData")}</div>
               )}
             </div>
           </section>
 
           <section className="panel exp-section">
             <div className="exp-section-head">
-              <div>
-                <span className="exp-eyebrow">PLOT ASSIGNMENTS</span>
-                <h3>Assign treatments &amp; released biochar to plots</h3>
-              </div>
-              <span className="exp-pill">{releasedBatches.length} released biochar batches</span>
+              <h3>{tx("Gán nghiệm thức cho ô đất", "Plot assignments")}</h3>
+              <span className="exp-pill">{releasedBatches.length} {tx("lô biochar", "batches")}</span>
             </div>
 
             {plots.length === 0 ? (
-              <div className="exp-empty">No plots found in this garden.</div>
+              <div className="exp-empty">{t("common.noData")}</div>
             ) : (
               <div className="exp-card-list">
                 {plots.map((plot) => {
@@ -497,42 +486,22 @@ export default function Experiments() {
                     <div className="exp-app-row" key={pid}>
                       <div className="exp-app-plot">
                         <strong>{plot.name}</strong>
-                        <small>{plot.cropName || plot.crop || "No crop set"}</small>
+                        <small>{plot.cropName || plot.crop || "—"}</small>
                       </div>
-                      <select
-                        className="exp-select"
-                        aria-label={`Treatment for ${plot.name}`}
-                        value={draft.treatmentId}
-                        onChange={(e) => setAppDrafts((prev) => ({ ...prev, [pid]: { ...draft, treatmentId: e.target.value } }))}
-                      >
-                        <option value="">Not assigned</option>
-                        {(selectedExp.treatments || []).map((t) => (
-                          <option key={t.treatmentId} value={t.treatmentId}>{t.code} · {t.name}</option>
+                      <select className="exp-select" value={draft.treatmentId} onChange={(e) => setAppDrafts((prev) => ({ ...prev, [pid]: { ...draft, treatmentId: e.target.value } }))}>
+                        <option value="">{tx("Chưa gán", "Unassigned")}</option>
+                        {(selectedExp.treatments || []).map((tr) => (
+                          <option key={tr.treatmentId} value={tr.treatmentId}>{tr.code} · {tr.name}</option>
                         ))}
                       </select>
-                      <select
-                        className="exp-select"
-                        aria-label={`Biochar batch for ${plot.name}`}
-                        value={draft.enrichmentBatchId}
-                        onChange={(e) => setAppDrafts((prev) => ({ ...prev, [pid]: { ...draft, enrichmentBatchId: e.target.value } }))}
-                      >
-                        <option value="">No enrichment batch</option>
+                      <select className="exp-select" value={draft.enrichmentBatchId} onChange={(e) => setAppDrafts((prev) => ({ ...prev, [pid]: { ...draft, enrichmentBatchId: e.target.value } }))}>
+                        <option value="">{tx("Không dùng lô", "No batch")}</option>
                         {releasedBatches.map((b) => (
-                          <option key={b.enrichmentId} value={b.enrichmentId}>{b.batchCode} · {b.feedstockType} ({b.enrichmentMethod})</option>
+                          <option key={b.enrichmentId} value={b.enrichmentId}>{b.batchCode} · {b.feedstockType}</option>
                         ))}
                       </select>
-                      <input
-                        className="exp-input"
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        placeholder="Dose"
-                        value={draft.actualDoseValue}
-                        onChange={(e) => setAppDrafts((prev) => ({ ...prev, [pid]: { ...draft, actualDoseValue: e.target.value } }))}
-                      />
-                      <button type="button" className="exp-btn exp-btn-primary" onClick={() => handleSaveApplication(pid)} disabled={saving}>
-                        Save
-                      </button>
+                      <input className="exp-input" type="number" step="0.1" min="0" placeholder={tx("Liều", "Dose")} value={draft.actualDoseValue} onChange={(e) => setAppDrafts((prev) => ({ ...prev, [pid]: { ...draft, actualDoseValue: e.target.value } }))} />
+                      <button type="button" className="exp-btn exp-btn-primary" onClick={() => handleSaveApplication(pid)} disabled={saving}>{t("common.save")}</button>
                     </div>
                   );
                 })}
@@ -542,39 +511,36 @@ export default function Experiments() {
 
           <section className="panel exp-section">
             <div className="exp-section-head">
-              <div>
-                <span className="exp-eyebrow">CROP TIMELINE</span>
-                <h3>Growth stages ({selectedExp.growthStages?.length || 0})</h3>
-              </div>
+              <h3>{tx("Giai đoạn sinh trưởng", "Growth stages")} ({selectedExp.growthStages?.length || 0})</h3>
               <button type="button" className="exp-btn" onClick={() => setShowStageForm((v) => !v)}>
-                <Icon name="plus" size={16} /> {showStageForm ? "Close" : "Add stage"}
+                <Icon name="plus" size={16} /> {showStageForm ? t("common.close") : tx("Thêm giai đoạn", "Add stage")}
               </button>
             </div>
 
             {showStageForm && (
               <form className="exp-form-grid" onSubmit={handleCreateStage}>
                 <label className="exp-field">
-                  Stage name
-                  <input className="exp-input" required placeholder="e.g. Vegetative" value={stageForm.stageName} onChange={(e) => setStageForm({ ...stageForm, stageName: e.target.value })} />
+                  {tx("Tên giai đoạn", "Stage name")}
+                  <input className="exp-input" required value={stageForm.stageName} onChange={(e) => setStageForm({ ...stageForm, stageName: e.target.value })} />
                 </label>
                 <label className="exp-field">
-                  Order
+                  {tx("Thứ tự", "Order")}
                   <input className="exp-input" type="number" min="1" required value={stageForm.stageOrder} onChange={(e) => setStageForm({ ...stageForm, stageOrder: e.target.value })} />
                 </label>
                 <label className="exp-field">
-                  Start date
+                  {tx("Bắt đầu", "Start")}
                   <input className="exp-input" type="date" required value={stageForm.startedAt} onChange={(e) => setStageForm({ ...stageForm, startedAt: e.target.value })} />
                 </label>
                 <label className="exp-field">
-                  End date
+                  {tx("Kết thúc", "End")}
                   <input className="exp-input" type="date" value={stageForm.endedAt} onChange={(e) => setStageForm({ ...stageForm, endedAt: e.target.value })} />
                 </label>
                 <label className="exp-field">
-                  Notes
-                  <input className="exp-input" placeholder="Observations" value={stageForm.notes} onChange={(e) => setStageForm({ ...stageForm, notes: e.target.value })} />
+                  {tx("Ghi chú", "Notes")}
+                  <input className="exp-input" value={stageForm.notes} onChange={(e) => setStageForm({ ...stageForm, notes: e.target.value })} />
                 </label>
                 <div className="exp-row">
-                  <button type="submit" className="exp-btn exp-btn-primary" disabled={saving}>Save stage</button>
+                  <button type="submit" className="exp-btn exp-btn-primary" disabled={saving}>{t("common.save")}</button>
                 </div>
               </form>
             )}
@@ -584,23 +550,18 @@ export default function Experiments() {
                 <div className="exp-item-card" key={stage.stageId}>
                   <div className="exp-item-main">
                     <strong>{stage.stageOrder}. {stage.stageName}</strong>
-                    <span>
-                      {stage.startedAt}{stage.endedAt ? ` → ${stage.endedAt}` : " → Ongoing"}
-                      {stage.notes ? ` · ${stage.notes}` : ""}
-                    </span>
+                    <span>{stage.startedAt}{stage.endedAt ? ` → ${stage.endedAt}` : ""}</span>
                   </div>
-                  <button type="button" className="exp-btn exp-btn-danger" onClick={() => handleDeleteStage(stage.stageId)} disabled={saving}>Remove</button>
+                  <button type="button" className="exp-btn exp-btn-danger" onClick={() => handleDeleteStage(stage.stageId)} disabled={saving}>{t("common.delete")}</button>
                 </div>
               ))}
               {(!selectedExp.growthStages || selectedExp.growthStages.length === 0) && (
-                <div className="exp-empty">No growth stages recorded yet.</div>
+                <div className="exp-empty">{t("common.noData")}</div>
               )}
             </div>
           </section>
         </>
       )}
-
-      <PageFooter />
     </div>
   );
 }

@@ -4,7 +4,6 @@ import { clearAuth } from "../services/auth";
 import { createGarden as createGardenRequest, getGardens } from "../services/gardens";
 
 const emptyForm = { name: "", area: "", address: "", slots: "", plantCount: "" };
-const gardenLimits = { FREE: 2, INDIVIDUAL: 5, SMALL: 10, ENTERPRISE: 100 };
 function readUser() {
   try {
     return JSON.parse(sessionStorage.getItem("soilMonitorUser") || "null");
@@ -23,8 +22,8 @@ export default function useProjects() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const user = readUser();
-  const gardenLimit = gardenLimits[String(user?.plan || "FREE").toUpperCase()] || gardenLimits.FREE;
-  const atGardenLimit = gardens.length >= gardenLimit;
+  const ownedGardens = gardens.filter((g) => (g.myRole || "OWNER") === "OWNER");
+  const collabGardens = gardens.filter((g) => g.myRole && g.myRole !== "OWNER");
   const displayName = user?.fullName || user?.username || "Guest user";
   const initials = displayName.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
 
@@ -45,10 +44,6 @@ export default function useProjects() {
   async function createGarden(event, layout) {
     event.preventDefault();
     setError("");
-    if (gardens.length >= gardenLimit) {
-      setError(`Your ${user?.plan || "FREE"} plan allows up to ${gardenLimit} gardens. Upgrade your plan to create more.`);
-      return;
-    }
     setSaving(true);
     try {
       const totalArea = Number(form.area);
@@ -98,8 +93,8 @@ export default function useProjects() {
   }
 
   return {
-    collapsed, setCollapsed, gardens, loading, error, setError, saving, dialogOpen, setDialogOpen,
-    form, updateField, createGarden, openGarden, displayName, initials, gardenLimit, atGardenLimit,
+    collapsed, setCollapsed, gardens, ownedGardens, collabGardens, loading, error, setError, saving, dialogOpen, setDialogOpen,
+    form, updateField, createGarden, openGarden, displayName, initials,
     signOut, openSettings, openMessages,
   };
 }

@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 const FALLBACK_PATHS = {
   overview: "M0 94 C45 94 56 89 88 85 S145 87 176 80 S228 72 258 75 S309 82 342 75 S397 65 427 67 S479 61 514 58 S570 50 640 48",
   ph: "M0 83 C45 83 60 70 100 70 S150 62 190 64 S240 86 280 82 S320 95 360 95 S420 95 455 88 S500 82 540 70 S600 68 640 68",
@@ -47,6 +49,7 @@ export default function SoilChart({
   tertiaryPoints = null,
   domain = null,
 }) {
+  const rawId = useId();
   const hasLiveData = Array.isArray(points) && points.length > 0;
   let minVal = domain?.[0];
   let maxVal = domain?.[1];
@@ -56,11 +59,16 @@ export default function SoilChart({
       ...(secondaryPoints || []),
       ...(tertiaryPoints || []),
     ].map((pt) => Number(pt.value ?? pt)).filter((n) => !Number.isNaN(n));
-    const rawMin = Math.min(...allValues);
-    const rawMax = Math.max(...allValues);
-    const pad = (rawMax - rawMin) * 0.15 || 1;
-    minVal = rawMin - pad;
-    maxVal = rawMax + pad;
+    if (allValues.length > 0) {
+      const rawMin = Math.min(...allValues);
+      const rawMax = Math.max(...allValues);
+      const pad = (rawMax - rawMin) * 0.15 || 1;
+      minVal = rawMin - pad;
+      maxVal = rawMax + pad;
+    } else {
+      minVal = 0;
+      maxVal = 100;
+    }
   }
 
   const primary = hasLiveData ? buildSeriesPath(points, minVal, maxVal) : null;
@@ -69,7 +77,7 @@ export default function SoilChart({
 
   const path = primary ? primary.path : (FALLBACK_PATHS[variant] || FALLBACK_PATHS.overview);
   const endpointY = primary ? primary.endpointY : (FALLBACK_ENDPOINTS[variant] ?? 48);
-  const gradientId = `area-${variant}-${compact ? "compact" : "regular"}`;
+  const gradientId = `area-${variant}-${compact ? "compact" : "regular"}-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
   return (
     <svg

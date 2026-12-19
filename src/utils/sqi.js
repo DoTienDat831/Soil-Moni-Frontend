@@ -160,7 +160,7 @@ function readNum(readings, type) {
  * Evaluates SQI for a single plot from its latest sensor readings map
  * and optional lab organic carbon (%).
  */
-export function evaluatePlotSqi(readings = {}, labCarbon = null) {
+export function evaluatePlotSqi(readings = {}, labCarbon = null, weightsMap = null) {
   const ph = readNum(readings, "SOIL_PH");
   const moisture = readNum(readings, "SOIL_MOISTURE");
   const ec = readNum(readings, "SOIL_EC");
@@ -179,40 +179,42 @@ export function evaluatePlotSqi(readings = {}, labCarbon = null) {
   const npkScore = npkScores.length ? Math.round(npkScores.reduce((a, b) => a + b, 0) / npkScores.length) : null;
 
   const rawIndicators = DEFAULT_SQI_INDICATORS.map((def) => {
-    if (def.code === "PH") {
+    const customWeight = weightsMap && weightsMap[def.code] != null ? Number(weightsMap[def.code]) : def.weight;
+    const baseDef = { ...def, weight: customWeight };
+    if (baseDef.code === "PH") {
       return {
-        ...def,
+        ...baseDef,
         value: ph != null ? ph.toFixed(2) : "—",
         rawNumber: ph,
-        score: normalizeRange(ph, def.optimalMin, def.optimalMax, def.warningMin, def.warningMax),
+        score: normalizeRange(ph, baseDef.optimalMin, baseDef.optimalMax, baseDef.warningMin, baseDef.warningMax),
         source: ph != null ? (readings.SOIL_PH?.source || "SIMULATED") : "MISSING",
         quality: readings.SOIL_PH?.quality || null,
       };
     }
-    if (def.code === "MOISTURE") {
+    if (baseDef.code === "MOISTURE") {
       return {
-        ...def,
+        ...baseDef,
         value: moisture != null ? moisture.toFixed(1) : "—",
         rawNumber: moisture,
-        score: normalizeRange(moisture, def.optimalMin, def.optimalMax, def.warningMin, def.warningMax),
+        score: normalizeRange(moisture, baseDef.optimalMin, baseDef.optimalMax, baseDef.warningMin, baseDef.warningMax),
         source: moisture != null ? (readings.SOIL_MOISTURE?.source || "SIMULATED") : "MISSING",
         quality: readings.SOIL_MOISTURE?.quality || null,
       };
     }
-    if (def.code === "ORGANIC_CARBON") {
+    if (baseDef.code === "ORGANIC_CARBON") {
       return {
-        ...def,
+        ...baseDef,
         value: carbon != null ? carbon.toFixed(2) : "—",
         rawNumber: carbon,
-        score: normalizeRange(carbon, def.optimalMin, def.optimalMax, def.warningMin, def.warningMax),
+        score: normalizeRange(carbon, baseDef.optimalMin, baseDef.optimalMax, baseDef.warningMin, baseDef.warningMax),
         source: carbon != null ? "LAB" : "MISSING",
         quality: carbon != null ? "VALID" : null,
       };
     }
-    if (def.code === "NPK") {
+    if (baseDef.code === "NPK") {
       const hasAny = n != null || p != null || k != null;
       return {
-        ...def,
+        ...baseDef,
         value: hasAny
           ? `${n != null ? Math.round(n) : "—"} · ${p != null ? Math.round(p) : "—"} · ${k != null ? Math.round(k) : "—"}`
           : "—",
@@ -225,10 +227,10 @@ export function evaluatePlotSqi(readings = {}, labCarbon = null) {
       };
     }
     return {
-      ...def,
+      ...baseDef,
       value: ec != null ? ec.toFixed(2) : "—",
       rawNumber: ec,
-      score: normalizeRange(ec, def.optimalMin, def.optimalMax, def.warningMin, def.warningMax),
+      score: normalizeRange(ec, baseDef.optimalMin, baseDef.optimalMax, baseDef.warningMin, baseDef.warningMax),
       source: ec != null ? (readings.SOIL_EC?.source || "SIMULATED") : "MISSING",
       quality: readings.SOIL_EC?.quality || null,
     };
@@ -293,10 +295,12 @@ export function aggregateGardenSqi(plotItems) {
     const plotEntries = scoredPlots
       .map((p) => p.evaluation.indicators.find((i) => i.code === def.code))
       .filter((i) => i && i.score != null);
+    const configuredWeight = scoredPlots[0]?.evaluation?.indicators?.find((i) => i.code === def.code)?.weight ?? def.weight;
 
     if (!plotEntries.length) {
       return {
         ...def,
+        weight: configuredWeight,
         value: "—",
         score: null,
         source: "MISSING",
@@ -320,6 +324,7 @@ export function aggregateGardenSqi(plotItems) {
 
     return {
       ...def,
+      weight: configuredWeight,
       value: displayValue,
       score: avgScore,
       source: def.code === "ORGANIC_CARBON" ? "LAB" : "SIMULATED",
@@ -339,7 +344,8 @@ export function aggregateGardenSqi(plotItems) {
     };
   });
 
-  const exactScore = weightedIndicators.reduce((s, i) => s + i.contribution, 0);
+  // Match SqiService.computeMeanSqiForPlots: average per-plot exact SQI scores
+  const exactScore = scoredPlots.reduce((sum, p) => sum + Number(p.evaluation.exactScore ?? p.evaluation.score ?? 0), 0) / scoredPlots.length;
   const score = Math.round(exactScore);
   const weakest = [...available].sort((a, b) => a.score - b.score).slice(0, 2);
   const summaryText = `Averaged across ${scoredPlots.length} active ${scoredPlots.length === 1 ? "plot" : "plots"}. ${weakest.map((w) => w.label).join(" and ")} offer the largest room to improve.`;
@@ -364,7 +370,7 @@ function avgNullable(nums) {
 /**
  * Builds an SQI trend array from raw sensor history points of a plot.
  */
-export function buildSqiHistoryFromReadings(historyByType, labCarbon = null) {
+export function buildSqiHistoryFromReadings(historyByType, labCarbon = null, weightsMap = null) {
   if (!historyByType) return [];
   const bucketMap = new Map();
 
@@ -388,7 +394,7 @@ export function buildSqiHistoryFromReadings(historyByType, labCarbon = null) {
 
   return sampled
     .map((bucket) => {
-      const evalResult = evaluatePlotSqi(bucket.readings, labCarbon);
+      const evalResult = evaluatePlotSqi(bucket.readings, labCarbon, weightsMap);
       if (evalResult.score == null) return null;
       return {
         timestamp: bucket.timestamp,

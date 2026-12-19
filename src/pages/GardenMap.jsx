@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import Icon from "../components/Icon";
-import { Intro, PageFooter } from "../components/Shared";
+import { Intro } from "../components/Shared";
 import { gardenMetrics } from "../data/gardenMap";
 import useGardenMap from "../hooks/useGardenMap";
 import { assignDeviceToPlot, getConnectedDevices, unassignDeviceFromPlot } from "../services/devices";
 import { getSiteLatestReadings } from "../services/readings";
+import { getSqiOverview } from "../services/sqi";
+import { evaluatePlotSqi } from "../utils/sqi";
+import { useLanguage } from "../i18n/LanguageContext";
 
 const UUID_PATTERN = /^[\da-f-]{36}$/i;
 
@@ -32,14 +35,8 @@ function formatUpdatedTime(isoString) {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
-function computePlotScore(plotReading) {
-  const entries = Object.values(plotReading?.readings || {});
-  if (!entries.length) return null;
-  const validCount = entries.filter((item) => item.quality === "VALID").length;
-  return Math.round(70 + (validCount / entries.length) * 28);
-}
-
 export default function GardenMap() {
+  const { tx } = useLanguage();
   const { garden, plots, selected, setSelected, updatePlot } = useGardenMap();
   const columns = garden?.columns || Math.max(1, ...plots.map((plot) => (plot.columnIndex ?? 0) + 1));
   const rows = garden?.rows || Math.max(1, ...plots.map((plot) => (plot.rowIndex ?? 0) + 1));
@@ -51,6 +48,7 @@ export default function GardenMap() {
   const [devicesLoading, setDevicesLoading] = useState(true);
   const [deviceError, setDeviceError] = useState("");
   const [readingsByPlot, setReadingsByPlot] = useState({});
+  const [sqiConfig, setSqiConfig] = useState({ weightsMap: null, labOcByPlot: {} });
   const spaceRef = useRef(false);
   const dragRef = useRef(null);
   const didDragRef = useRef(false);
@@ -58,15 +56,22 @@ export default function GardenMap() {
   const loadSiteReadings = useCallback(async () => {
     if (!garden?.id || !UUID_PATTERN.test(garden.id)) return;
     try {
-      const list = await getSiteLatestReadings(garden.id);
+      const [list, sqiOv] = await Promise.all([
+        getSiteLatestReadings(garden.id),
+        getSqiOverview(garden.id, { hours: 24 }).catch(() => null),
+      ]);
       const next = {};
-      for (const item of list || []) {
-        next[item.plotId] = item;
-      }
+      for (const item of list || []) next[item.plotId] = item;
       setReadingsByPlot(next);
-    } catch {
-      // Keep previous readings on transient poll errors.
-    }
+      if (sqiOv) {
+        const wMap = {};
+        for (const ind of sqiOv.indicators || []) wMap[ind.code] = ind.weightPct;
+        setSqiConfig({
+          weightsMap: Object.keys(wMap).length ? wMap : null,
+          labOcByPlot: sqiOv.labOrganicCarbonByPlot || {},
+        });
+      }
+    } catch { /* ignore */ }
   }, [garden?.id]);
 
   useEffect(() => {
@@ -80,10 +85,10 @@ export default function GardenMap() {
     let active = true;
     getConnectedDevices()
       .then((devices) => { if (active) setConnectedDevices(devices); })
-      .catch((error) => { if (active) setDeviceError(error.message || "Could not load connected devices."); })
+      .catch((error) => { if (active) setDeviceError(error.message || tx("Không thể tải thiết bị.", "Could not load devices.")); })
       .finally(() => { if (active) setDevicesLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [tx]);
 
   useEffect(() => {
     const keyDown = (event) => {
@@ -93,9 +98,7 @@ export default function GardenMap() {
         setSpaceDown(true);
       }
     };
-    const keyUp = (event) => {
-      if (event.code === "Space") { spaceRef.current = false; setSpaceDown(false); }
-    };
+    const keyUp = (event) => { if (event.code === "Space") { spaceRef.current = false; setSpaceDown(false); } };
     const blur = () => { spaceRef.current = false; setSpaceDown(false); setDragging(false); dragRef.current = null; };
     window.addEventListener("keydown", keyDown);
     window.addEventListener("keyup", keyUp);
@@ -154,46 +157,50 @@ export default function GardenMap() {
       setConnectedDevices(await getConnectedDevices());
       await loadSiteReadings();
     } catch (error) {
-      setDeviceError(error.message || "Could not assign the device to this plot.");
+      setDeviceError(error.message || tx("Không thể gán thiết bị.", "Could not assign device."));
     } finally {
       setDeviceSaving(false);
     }
   }
 
-  const selectedDeviceId = selected.deviceId || selected.device?.deviceId || selected.device?.id || "";
-  const currentDeviceInList = connectedDevices.some((device) => String(device.deviceId || device.id) === String(selectedDeviceId));
   const selectedReading = readingsByPlot[selected.id];
+  const selectedDeviceId = selected.deviceId || selected.device?.deviceId || selected.device?.id || "";
+  const selectedDeviceCode = selected.deviceCode || selected.device?.deviceCode || selectedReading?.deviceCode || "";
+  const selectedDeviceName = selected.deviceName || selected.device?.name || "";
+  const formatDeviceLabel = (name, code, fallback = "—") => {
+    if (name && code && name !== code) return `${name} (${code})`;
+    return code || name || fallback;
+  };
+  const selectedDeviceDisplay = formatDeviceLabel(selectedDeviceName, selectedDeviceCode, "—");
+  const currentDeviceInList = connectedDevices.some((device) => String(device.deviceId || device.id) === String(selectedDeviceId));
   const selectedSensorMap = selectedReading?.readings || {};
   const hasSelectedReadings = Object.keys(selectedSensorMap).length > 0;
-  const hasSuspectMetric = Object.values(selectedSensorMap).some((item) => item.quality === "SUSPECT");
   const allPlotReadings = Object.values(readingsByPlot);
   const anyLivePlot = allPlotReadings.some((item) => Object.keys(item.readings || {}).length > 0);
-  const latestGardenTimestamp = allPlotReadings
-    .map((item) => item.lastMeasuredAt)
-    .filter(Boolean)
-    .sort()
-    .at(-1);
+  const latestGardenTimestamp = allPlotReadings.map((item) => item.lastMeasuredAt).filter(Boolean).sort().at(-1);
 
   return (
     <>
       <Intro
-        title={garden?.name || "Your garden, bed by bed."}
-        subtitle={`${garden?.area ? `${garden.area} m² · ` : ""}${garden?.plantCount ?? plots.length} plants · Select a bed to see its soil readings.`}
-        right={anyLivePlot ? `Live · ${formatUpdatedTime(latestGardenTimestamp)}` : "Waiting for sensor data"}
+        title={garden?.name || null}
+        right={anyLivePlot ? formatUpdatedTime(latestGardenTimestamp) : null}
       />
       <section className="panel garden-panel garden-page-panel" aria-labelledby="garden-map-title">
         <div className="garden-header">
-          <div>
-            <div className="garden-eyebrow"><Icon name="sprout" size={14} /> YOUR GROWING SPACE</div>
-            <h3 id="garden-map-title">Garden map</h3>
-            <p>{plots.length} planting slots · {rows} × {columns} layout</p>
-          </div>
+          <h3 id="garden-map-title">{tx("Bản đồ ô đất", "Garden map")} ({plots.length})</h3>
           <span className={`garden-live ${anyLivePlot ? "" : "garden-offline"}`}>
-            <i /> {anyLivePlot ? `Live · Updated ${formatUpdatedTime(latestGardenTimestamp)}` : "Sensor data unavailable"}
+            <i /> {anyLivePlot ? tx("Đang đo", "Live") : tx("Chưa có dữ liệu", "Offline")}
           </span>
         </div>
+
         <div className="garden-content">
-          <div className={`garden-scene ${spaceDown ? "pan-ready" : ""} ${dragging ? "is-panning" : ""}`} aria-label={`Garden layout with ${plots.length} soil plots`} onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan}>
+          <div
+            className={`garden-scene ${spaceDown ? "pan-ready" : ""} ${dragging ? "is-panning" : ""}`}
+            onPointerDown={startPan}
+            onPointerMove={movePan}
+            onPointerUp={endPan}
+            onPointerCancel={endPan}
+          >
             <div className="garden-compass"><span>N</span><b>↑</b></div>
             <div className="garden-ground" style={{
               width: `calc(var(--plot-w) * ${columns} + ${11 * (columns - 1)}px)`,
@@ -201,12 +208,17 @@ export default function GardenMap() {
               "--pan-x": `${pan.x}px`, "--pan-y": `${pan.y}px`,
             }}>
               {plots.map((plot, index) => {
-                const plotScore = computePlotScore(readingsByPlot[plot.id]);
+                const plotEval = evaluatePlotSqi(
+                  readingsByPlot[plot.id]?.readings,
+                  sqiConfig.labOcByPlot[plot.id] ?? null,
+                  sqiConfig.weightsMap
+                );
+                const plotScore = plotEval.score;
                 return (
                   <button
                     type="button"
                     key={plot.id}
-                    aria-label={`Select ${plot.name}`}
+                    aria-label={plot.name}
                     aria-pressed={selected.id === plot.id}
                     className={`garden-plot tone-healthy ${selected.id === plot.id ? "plot-selected" : ""}`}
                     style={{ left: `calc(var(--plot-w) * ${plot.columnIndex ?? index % columns} + ${11 * (plot.columnIndex ?? index % columns)}px)`, top: `calc(var(--plot-h) * ${plot.rowIndex ?? Math.floor(index / columns)} + ${14 * (plot.rowIndex ?? Math.floor(index / columns))}px)` }}
@@ -223,78 +235,83 @@ export default function GardenMap() {
                 );
               })}
             </div>
-            <div className="garden-scene-caption"><span>GARDEN LAYOUT</span><span>{rows} ROWS · {columns} COLUMNS</span></div>
           </div>
+
           <div className="garden-details garden-reading-details">
             <div className="selected-bed-heading">
-              <div><span>SELECTED SLOT {selected.displayId || selected.id}</span><h4>{selected.name}</h4><p>{selected.crop} · {selected.soilType || "Soil not set"}</p></div>
+              <div>
+                <h4>{selected.name}</h4>
+                <p>{selected.crop} · {selected.soilType || "—"}</p>
+              </div>
               <span className="selected-bed-mark"><Icon name="sprout" size={19} /></span>
-            </div>
-            <div className="reading-status">
-              <i /> {hasSelectedReadings
-                ? `Live telemetry (${selectedReading.deviceCode}) · Updated ${formatUpdatedTime(selectedReading.lastMeasuredAt)}${hasSuspectMetric ? " · Suspect reading flagged" : ""}`
-                : selectedDeviceId && selected.deviceStatus !== "ACTIVE"
-                  ? "Device assigned (Not active) · Connect it in Sensor Monitoring"
-                  : "Awaiting connection · Assign an active device to see readings"}
             </div>
             <div className="soil-metric-grid">
               {gardenMetrics.map((metric) => {
                 const sensorType = METRIC_TO_SENSOR_TYPE[metric.key];
                 const sensorValue = selectedSensorMap[sensorType];
-                const isSuspect = sensorValue?.quality === "SUSPECT";
+                const labelMap = {
+                  ph: "pH",
+                  moisture: tx("Độ ẩm đất", "Soil moisture"),
+                  ec: "EC",
+                  nitrogen: tx("Đạm (N)", "Nitrogen"),
+                  phosphorus: tx("Lân (P)", "Phosphorus"),
+                  potassium: tx("Kali (K)", "Potassium (K)"),
+                };
                 return (
                   <article className="soil-metric-card" key={metric.key}>
-                    <div><span className="soil-metric-icon"><Icon name={metric.icon} size={16} /></span><span>{metric.label}</span></div>
+                    <div><span className="soil-metric-icon"><Icon name={metric.icon} size={16} /></span><span>{labelMap[metric.key] || metric.label}</span></div>
                     <strong>{formatMetricValue(metric.key, sensorValue?.value)}<small>{sensorValue?.unit || metric.unit}</small></strong>
-                    <p>{isSuspect ? "Suspect · outside configured range" : metric.note}</p>
                   </article>
                 );
               })}
             </div>
-            <p className="reading-footnote">
-              <Icon name="info" size={14} /> {hasSelectedReadings
-                ? "Simulated sensor readings refresh automatically every 10 seconds."
-                : "Values will appear here when an active sensor is connected."}
-            </p>
+            {!hasSelectedReadings && (
+              <div className="reading-status"><i /> {tx("Chưa có dữ liệu cảm biến", "No sensor readings")}</div>
+            )}
           </div>
         </div>
-        <section className="garden-plot-info" aria-live="polite" aria-label="Selected plot information">
+
+        <section className="garden-plot-info">
           <div className="garden-plot-info-heading">
-            <div><span className="garden-eyebrow"><Icon name="grid" size={14} /> SELECTED PLOT</span><h4>{selected.name}</h4></div>
+            <h4>{selected.name}</h4>
             <div className="garden-device-actions">
-              <label className="garden-device-select-label" htmlFor="plot-device-select">Device</label>
+              <label className="garden-device-select-label" htmlFor="plot-device-select">{tx("Thiết bị", "Device")}</label>
               <select
                 id="plot-device-select"
                 className="garden-device-select"
                 value={selectedDeviceId}
                 onChange={changeAssignedDevice}
                 disabled={devicesLoading || deviceSaving || !garden?.id || !/^[\da-f-]{36}$/i.test(selected.id)}
-                aria-label={`Assign a connected device to ${selected.name}`}
               >
-                <option value="">{devicesLoading ? "Loading devices…" : "No device assigned"}</option>
-                {selectedDeviceId && !currentDeviceInList && <option value={selectedDeviceId}>{selected.deviceName || selected.device?.name || selected.deviceCode || selectedDeviceId}</option>}
+                <option value="">{devicesLoading ? tx("Đang tải...", "Loading...") : tx("Chưa gán", "None")}</option>
+                {selectedDeviceId && !currentDeviceInList && (
+                  <option value={selectedDeviceId}>
+                    {formatDeviceLabel(selectedDeviceName, selectedDeviceCode, selectedDeviceId)}
+                  </option>
+                )}
                 {connectedDevices.map((device, index) => {
                   const id = device.deviceId || device.id;
                   if (!id) return null;
                   const assignedPlotId = device.plotId || device.assignedPlotId || device.plot?.plotId;
                   const assignedElsewhere = assignedPlotId && String(assignedPlotId) !== String(selected.id);
-                  const assignedPlotName = device.plotName || device.plot?.name;
-                  return <option value={id} key={id} disabled={Boolean(assignedElsewhere)}>{device.name || device.deviceName || device.deviceCode || device.code || `Device ${index + 1}`} · {device.deviceCode || device.code || id}{assignedElsewhere ? ` (assigned to ${assignedPlotName || "another plot"})` : ""}</option>;
+                  return (
+                    <option value={id} key={id} disabled={Boolean(assignedElsewhere)}>
+                      {formatDeviceLabel(device.name, device.deviceCode, `Device ${index + 1}`)}
+                    </option>
+                  );
                 })}
               </select>
-              <Link className="garden-device-manage-link" to="/sensors">Manage devices</Link>
-              <span className="garden-plot-info-id">Plot {selected.displayId || selected.id}</span>
+              <Link className="garden-device-manage-link" to="/sensors">{tx("Quản lý", "Manage")}</Link>
             </div>
           </div>
           <div className="garden-plot-info-grid">
-            <article className="garden-plot-info-item"><span><Icon name="sprout" size={16} />Plant name</span><strong>{selected.cropName || selected.crop || "Not specified"}</strong></article>
-            <article className="garden-plot-info-item"><span><Icon name="radio" size={16} />Device name</span><strong>{selected.deviceName || selected.device?.name || "No device assigned"}</strong>{selected.deviceId && <small>{selected.deviceCode || selected.device?.deviceCode || ""}{selected.deviceStatus && ` · ${selected.deviceStatus === "ACTIVE" ? "Active" : selected.deviceStatus === "ERROR" ? "Error" : "Not active"}`}</small>}</article>
-            <article className="garden-plot-info-item"><span><Icon name="leaf" size={16} />Soil type</span><strong>{selected.soilType || "Not specified"}</strong></article>
+            <article className="garden-plot-info-item"><span><Icon name="sprout" size={16} />{tx("Cây trồng", "Crop")}</span><strong>{selected.cropName || selected.crop || "—"}</strong></article>
+            <article className="garden-plot-info-item"><span><Icon name="radio" size={16} />{tx("Thiết bị", "Device")}</span><strong>{selectedDeviceDisplay}</strong></article>
+            <article className="garden-plot-info-item"><span><Icon name="leaf" size={16} />{tx("Loại đất", "Soil")}</span><strong>{selected.soilType || "—"}</strong></article>
           </div>
           {deviceError && <p className="garden-api-error" role="alert">{deviceError}</p>}
         </section>
       </section>
-      <PageFooter />
     </>
   );
 }

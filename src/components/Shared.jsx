@@ -1,4 +1,5 @@
 import Icon from "./Icon";
+import { useLanguage } from "../i18n/LanguageContext";
 
 export function Brand({ compact = false }) {
   return (
@@ -17,34 +18,28 @@ export function Avatar({ initials = "AL", size = "normal", className = "" }) {
   );
 }
 
-export function StatusPill({ children = "Online" }) {
-  return <span className="status-pill"><i />{children}</span>;
+export function StatusPill({ children }) {
+  const { t } = useLanguage();
+  return <span className="status-pill"><i />{children || t("common.online")}</span>;
 }
 
-export function Intro({ title, subtitle, right = "Updated just now" }) {
+export function Intro({ title, right }) {
+  if (!title && !right) return null;
   return (
     <div className="page-intro">
-      <div>
-        <h2>{title}</h2>
-        <p>{subtitle}</p>
-      </div>
-      <div className="updated-label"><i />{right}</div>
+      <div>{title ? <h2>{title}</h2> : null}</div>
+      {right ? <div className="updated-label"><i />{right}</div> : null}
     </div>
   );
 }
 
 export function PageFooter() {
-  return (
-    <div className="page-footer">
-      <span><Icon name="radio" size={13} />Live soil insights, one small space at a time.</span>
-      <span>All readings synced</span>
-    </div>
-  );
+  return null;
 }
 
 export function FilterChip({ active, children, onClick }) {
   return (
-    <button className={`filter-chip ${active ? "selected" : ""}`} onClick={onClick}>
+    <button type="button" className={`filter-chip ${active ? "selected" : ""}`} onClick={onClick}>
       {children}
     </button>
   );
@@ -53,6 +48,7 @@ export function FilterChip({ active, children, onClick }) {
 export function Toggle({ checked, onChange, label }) {
   return (
     <button
+      type="button"
       className={`toggle ${checked ? "on" : ""}`}
       role="switch"
       aria-checked={checked}

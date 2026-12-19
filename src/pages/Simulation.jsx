@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import Icon from "../components/Icon";
 import SoilChart from "../components/SoilChart";
-import { Intro, PageFooter } from "../components/Shared";
+import { Intro } from "../components/Shared";
+import { useLanguage } from "../i18n/LanguageContext";
 import { getPlotReadingHistory, getSiteLatestReadings } from "../services/readings";
+import { getSqiOverview } from "../services/sqi";
 import {
   advanceSimulation,
   applySimulationAction,
@@ -26,8 +28,10 @@ const JUMP_OPTIONS = [
 
 export default function Simulation() {
   const { gardenId } = useParams();
+  const { t, tx } = useLanguage();
   const [simState, setSimState] = useState(null);
   const [plotReadings, setPlotReadings] = useState([]);
+  const [sqiConfig, setSqiConfig] = useState({ weightsMap: null, labOcByPlot: {} });
   const [selectedPlotId, setSelectedPlotId] = useState("");
   const [historyByType, setHistoryByType] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -51,11 +55,20 @@ export default function Simulation() {
     if (!siteId) return;
     setError("");
     try {
-      const [state, latest] = await Promise.all([
+      const [state, latest, sqiOv] = await Promise.all([
         getSimulationState(siteId),
         getSiteLatestReadings(siteId),
+        getSqiOverview(siteId, { hours: 24 }).catch(() => null),
       ]);
       setSimState(state);
+      if (sqiOv) {
+        const wMap = {};
+        for (const ind of sqiOv.indicators || []) wMap[ind.code] = ind.weightPct;
+        setSqiConfig({
+          weightsMap: Object.keys(wMap).length ? wMap : null,
+          labOcByPlot: sqiOv.labOrganicCarbonByPlot || {},
+        });
+      }
       const list = Array.isArray(latest) ? latest : [];
       setPlotReadings(list);
       setSelectedPlotId((prev) => {
@@ -154,84 +167,69 @@ export default function Simulation() {
 
   const plotCards = useMemo(() => {
     return plotReadings.map((plot) => {
-      const evaluation = evaluatePlotSqi(plot.readings, null);
+      const evaluation = evaluatePlotSqi(
+        plot.readings,
+        sqiConfig.labOcByPlot[plot.plotId] ?? null,
+        sqiConfig.weightsMap
+      );
       const suspectCount = Object.values(plot.readings || {}).filter((r) => r.quality === "SUSPECT").length;
       return { ...plot, evaluation, suspectCount };
     });
-  }, [plotReadings]);
+  }, [plotReadings, sqiConfig]);
 
   const sqiHistoryPoints = useMemo(() => {
-    return buildSqiHistoryFromReadings(historyByType, null).map((pt) => ({
+    return buildSqiHistoryFromReadings(
+      historyByType,
+      sqiConfig.labOcByPlot[selectedPlotId] ?? null,
+      sqiConfig.weightsMap
+    ).map((pt) => ({
       measuredAt: new Date(pt.timestamp).toISOString(),
       value: pt.score,
     }));
-  }, [historyByType]);
+  }, [historyByType, sqiConfig, selectedPlotId]);
 
   const moisturePoints = historyByType?.SOIL_MOISTURE || [];
   const selectedPlot = plotCards.find((p) => p.plotId === selectedPlotId);
 
   return (
     <div className="exp-page">
-      <Intro
-        title="Time-Travel Simulation"
-        subtitle={`Fast-forward simulated sensor data to inspect how soil quality degrades without intervention${garden?.name ? ` · ${garden.name}` : ""}.`}
-        right={simState ? `+${simState.offsetHours}h simulated` : "Real time"}
-      />
-
-      <div className="exp-heading">
-        <div>
-          <span className="exp-eyebrow">SIMULATION ENGINE</span>
-          <h2>Test soil degradation &amp; recovery over time.</h2>
-          <p>Advance the virtual clock to generate real simulated readings across all active IoT nodes in this garden.</p>
-        </div>
-        <div className="exp-row">
-          {siteId && (
-            <>
-              <Link className="exp-btn" to={`/garden/${siteId}/health`}>View Soil Health · SQI</Link>
-              <Link className="exp-btn" to={`/garden/${siteId}/quality`}>View Data Quality</Link>
-            </>
-          )}
-        </div>
-      </div>
+      <Intro right={simState ? `+${simState.offsetHours}h` : null} />
 
       {notice && <div className="exp-notice" role="status"><Icon name="checkCircle" size={16} />{notice}</div>}
       {error && <div className="garden-api-error" role="alert">{error}</div>}
 
       <section className="panel exp-section">
         <div className="exp-section-head">
-          <div>
-            <span className="exp-eyebrow">VIRTUAL CLOCK &amp; CONTROLS</span>
-            <h3>{simState?.virtualNow ? new Date(simState.virtualNow).toLocaleString() : "Loading clock…"}</h3>
-          </div>
+          <h3>{simState?.virtualNow ? new Date(simState.virtualNow).toLocaleString() : t("common.loading")}</h3>
           <div className="exp-row">
-            <span className="exp-pill">{simState?.activeNodeCount ?? 0} active IoT nodes</span>
+            <span className="exp-pill">{simState?.activeNodeCount ?? 0} {tx("thiết bị", "nodes")}</span>
             <button type="button" className="exp-btn exp-btn-danger" onClick={handleReset} disabled={busy || !siteId}>
-              Reset to Now
+              {tx("Đặt lại", "Reset")}
             </button>
           </div>
         </div>
 
         <div className="sqi-plot-strip" style={{ marginBottom: 0 }}>
           <div className="panel sqi-plot-card">
-            <div className="sqi-plot-card-top"><strong>Simulated offset</strong><span className="sqi-plot-pill">Clock</span></div>
-            <div className="sqi-plot-card-score"><b>+{simState?.offsetHours ?? 0}h</b><small>({((simState?.offsetHours ?? 0) / 24).toFixed(1)} days)</small></div>
+            <div className="sqi-plot-card-top"><strong>{tx("Tua thời gian", "Offset")}</strong></div>
+            <div className="sqi-plot-card-score"><b>+{simState?.offsetHours ?? 0}h</b></div>
           </div>
           <div className="panel sqi-plot-card">
-            <div className="sqi-plot-card-top"><strong>No irrigation</strong><span className="sqi-plot-pill">Moisture −3.2%/day</span></div>
-            <div className="sqi-plot-card-score"><b>{simState?.daysSinceWater ?? 0}</b><small>days</small></div>
+            <div className="sqi-plot-card-top"><strong>{tx("Chưa tưới", "No water")}</strong></div>
+            <div className="sqi-plot-card-score"><b>{simState?.daysSinceWater ?? 0}</b><small>{tx("ngày", "d")}</small></div>
           </div>
           <div className="panel sqi-plot-card">
-            <div className="sqi-plot-card-top"><strong>No fertilization</strong><span className="sqi-plot-pill">NPK depletion</span></div>
-            <div className="sqi-plot-card-score"><b>{simState?.daysSinceFertilizer ?? 0}</b><small>days</small></div>
+            <div className="sqi-plot-card-top"><strong>{tx("Chưa bón phân", "No NPK")}</strong></div>
+            <div className="sqi-plot-card-score"><b>{simState?.daysSinceFertilizer ?? 0}</b><small>{tx("ngày", "d")}</small></div>
           </div>
           <div className="panel sqi-plot-card">
-            <div className="sqi-plot-card-top"><strong>No pH amendment</strong><span className="sqi-plot-pill">pH −0.04/day</span></div>
-            <div className="sqi-plot-card-score"><b>{simState?.daysSinceAmendment ?? 0}</b><small>days</small></div>
+            <div className="sqi-plot-card-top"><strong>{tx("Chưa cải tạo pH", "No pH fix")}</strong></div>
+            <div className="sqi-plot-card-score"><b>{simState?.daysSinceAmendment ?? 0}</b><small>{tx("ngày", "d")}</small></div>
           </div>
         </div>
 
         <div>
-          <strong style={{ display: "block", marginBottom: "8px", color: "#3b5746" }}>Fast-forward time (No action taken):</strong>
+          <strong style={{ display: "block", marginBottom: "8px", color: "#3b5746" }}>{tx("Tua nhanh thời gian", "Fast-forward")}</strong>
           <div className="exp-row">
             {JUMP_OPTIONS.map((opt) => (
               <button
@@ -248,16 +246,22 @@ export default function Simulation() {
         </div>
 
         <div>
-          <strong style={{ display: "block", marginBottom: "8px", color: "#3b5746" }}>Simulate field intervention (Compare recovery):</strong>
+          <strong style={{ display: "block", marginBottom: "8px", color: "#3b5746" }}>{tx("Can thiệp", "Interventions")}</strong>
           <div className="exp-row">
             <button type="button" className="exp-btn" disabled={busy || !siteId} onClick={() => handleAction("IRRIGATE", "Irrigation")}>
-              <Icon name="droplet" size={14} /> Irrigate plots
+              <Icon name="droplet" size={14} /> {tx("Tưới nước", "Irrigate")}
             </button>
-            <button type="button" className="exp-btn" disabled={busy || !siteId} onClick={() => handleAction("FERTILIZE", "NPK Fertilization")}>
-              <Icon name="sprout" size={14} /> Apply NPK fertilizer
+            <button type="button" className="exp-btn" disabled={busy || !siteId} onClick={() => handleAction("FERTILIZE_N", "Nitrogen (N)")}>
+              <Icon name="sprout" size={14} /> {tx("Bón Đạm (N)", "Add N")}
+            </button>
+            <button type="button" className="exp-btn" disabled={busy || !siteId} onClick={() => handleAction("FERTILIZE_P", "Phosphorus (P)")}>
+              <Icon name="sprout" size={14} /> {tx("Bón Lân (P)", "Add P")}
+            </button>
+            <button type="button" className="exp-btn" disabled={busy || !siteId} onClick={() => handleAction("FERTILIZE_K", "Potassium (K)")}>
+              <Icon name="sprout" size={14} /> {tx("Bón Kali (K)", "Add K")}
             </button>
             <button type="button" className="exp-btn" disabled={busy || !siteId} onClick={() => handleAction("LIME_BIOCHAR", "Biochar / Lime Amendment")}>
-              <Icon name="layers" size={14} /> Apply Biochar / Lime
+              <Icon name="layers" size={14} /> {tx("Bón Biochar / Vôi", "Biochar / Lime")}
             </button>
           </div>
         </div>
@@ -265,14 +269,11 @@ export default function Simulation() {
 
       <section className="panel exp-section">
         <div className="exp-section-head">
-          <div>
-            <span className="exp-eyebrow">PER-PLOT IMPACT</span>
-            <h3>Live soil state across plots</h3>
-          </div>
+          <h3>{tx("Trạng thái theo ô đất", "Plot status")}</h3>
         </div>
 
         {plotCards.length === 0 ? (
-          <div className="exp-empty">No plots found. Connect and activate an IoT device on a plot to run time-travel simulation.</div>
+          <div className="exp-empty">{t("common.noData")}</div>
         ) : (
           <div className="sqi-plot-strip" style={{ marginBottom: 0 }}>
             {plotCards.map((plot) => {
@@ -291,15 +292,13 @@ export default function Simulation() {
                   </div>
                   <div className="sqi-plot-card-score">
                     <b>{plot.evaluation.score ?? "—"}</b>
-                    <small>/ 100 SQI {plot.suspectCount > 0 ? `· ${plot.suspectCount} suspect` : ""}</small>
+                    <small>/ 100</small>
                   </div>
-                  <div style={{ fontSize: "10px", color: "#4e6758", lineHeight: 1.5 }}>
-                    pH: <strong>{r.SOIL_PH?.value ?? "—"}</strong> · Moisture: <strong>{r.SOIL_MOISTURE?.value != null ? `${r.SOIL_MOISTURE.value}%` : "—"}</strong> · EC: <strong>{r.SOIL_EC?.value ?? "—"}</strong><br />
-                    N/P/K: <strong>{r.SOIL_N?.value ?? "—"} / {r.SOIL_P?.value ?? "—"} / {r.SOIL_K?.value ?? "—"}</strong>
+                  <div style={{ fontSize: "12px", color: "#4e6758", lineHeight: 1.5 }}>
+                    pH {r.SOIL_PH?.value ?? "—"} · {r.SOIL_MOISTURE?.value != null ? `${r.SOIL_MOISTURE.value}%` : "—"} · EC {r.SOIL_EC?.value ?? "—"}
                   </div>
-                  <div className="sqi-plot-card-meta">
-                    <span>{plot.deviceCode ? `${plot.deviceCode} · ${plot.deviceStatus}` : "No active device"}</span>
-                    <em>Plot chart →</em>
+                  <div style={{ fontSize: "12px", color: "#4e6758", lineHeight: 1.5 }}>
+                    N {r.SOIL_N?.value != null ? Math.round(r.SOIL_N.value) : "—"} · P {r.SOIL_P?.value != null ? Math.round(r.SOIL_P.value) : "—"} · K {r.SOIL_K?.value != null ? Math.round(r.SOIL_K.value) : "—"} <small style={{ color: "#768a7d" }}>mg/kg</small>
                   </div>
                 </button>
               );
@@ -311,27 +310,20 @@ export default function Simulation() {
       {selectedPlot && (
         <section className="panel exp-section">
           <div className="exp-section-head">
-            <div>
-              <span className="exp-eyebrow">DEGRADATION CURVE</span>
-              <h3>Simulated trend · {selectedPlot.plotName}</h3>
-            </div>
-            <span className="exp-pill">{sqiHistoryPoints.length} SQI points · {moisturePoints.length} moisture points</span>
+            <h3>{selectedPlot.plotName}</h3>
           </div>
-
           <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
             <div>
-              <strong style={{ display: "block", marginBottom: "6px", color: "#29473a" }}>SQI Score Trajectory (0 – 100)</strong>
+              <strong style={{ display: "block", marginBottom: "6px", color: "#29473a" }}>SQI (0 – 100)</strong>
               <SoilChart variant="overview" points={sqiHistoryPoints} domain={[0, 100]} />
             </div>
             <div>
-              <strong style={{ display: "block", marginBottom: "6px", color: "#29473a" }}>Soil Moisture Trajectory (10% – 85%)</strong>
+              <strong style={{ display: "block", marginBottom: "6px", color: "#29473a" }}>{tx("Độ ẩm (%)", "Moisture (%)")}</strong>
               <SoilChart variant="moisture" points={moisturePoints} domain={[10, 85]} />
             </div>
           </div>
         </section>
       )}
-
-      <PageFooter />
     </div>
   );
 }

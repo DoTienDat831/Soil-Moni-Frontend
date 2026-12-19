@@ -1,24 +1,6 @@
-import { clearAuth, getAccessToken } from "./auth";
+import { apiRequest } from "./apiClient";
 
-async function request(path, options = {}) {
-  const token = getAccessToken();
-  const response = await fetch(path, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
-    },
-  });
-  const body = response.status === 204 ? null : await response.json().catch(() => null);
-  if (response.status === 401) {
-    clearAuth();
-    if (window.location.pathname !== "/login") window.location.replace("/login");
-    throw new Error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
-  }
-  if (!response.ok) throw new Error(body?.message || body?.detail || `Yêu cầu thất bại (${response.status})`);
-  return body;
-}
+const request = apiRequest;
 
 export async function getReportingSummary(siteId, experimentId = null, treatmentId = null) {
   const params = new URLSearchParams();
@@ -57,38 +39,86 @@ export async function deleteReport(reportId) {
   });
 }
 
-export async function downloadReportFile(report) {
-  const token = getAccessToken();
-  const response = await fetch(`/api/reports/${encodeURIComponent(report.reportId)}/download`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
-  if (response.status === 401) {
-    clearAuth();
-    if (window.location.pathname !== "/login") window.location.replace("/login");
-    throw new Error("Phiên đăng nhập đã hết hạn.");
-  }
-  if (!response.ok) throw new Error(`Download failed (${response.status})`);
-
-  if (report.format === "PDF") {
-    const html = await response.text();
-    const win = window.open("", "_blank");
-    if (win) {
-      win.document.open();
-      win.document.write(html);
-      win.document.close();
-      win.focus();
-      win.setTimeout(() => win.print(), 250);
-      return;
+function sanitizeReportHtml(rawHtml) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(rawHtml, "text/html");
+  doc.querySelectorAll("script, iframe, object, embed, base, form").forEach((el) => el.remove());
+  doc.querySelectorAll("*").forEach((el) => {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      const val = attr.value.trim().toLowerCase();
+      if (name.startsWith("on") || val.startsWith("javascript:") || val.startsWith("data:text/html")) {
+        el.removeAttribute(attr.name);
+      }
     }
-  }
+  });
+  return `<!DOCTYPE html>\n${doc.documentElement.outerHTML}`;
+}
 
-  const blob = await response.blob();
+function triggerBlobDownload(blob, filename) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `${report.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.${report.format === "EXCEL" ? "csv" : "html"}`;
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function downloadReportFile(report) {
+  const response = await apiRequest(`/api/reports/${encodeURIComponent(report.reportId)}/download`, {
+    rawResponse: true,
+  });
+
+  const safeTitle = (report.title || "report").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "report";
+
+  if (report.format === "PDF") {
+    const rawHtml = await response.text();
+    const safeHtml = sanitizeReportHtml(rawHtml);
+    const htmlBlob = new Blob([safeHtml], { type: "text/html;charset=utf-8" });
+
+    // Print via a sandboxed hidden iframe (no allow-scripts => XSS-safe, immune to popup blockers)
+    const iframe = document.createElement("iframe");
+    iframe.setAttribute("sandbox", "allow-same-origin allow-modals");
+    iframe.style.position = "fixed";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    iframe.style.visibility = "hidden";
+    const blobUrl = URL.createObjectURL(htmlBlob);
+
+    const cleanup = () => {
+      iframe.remove();
+      URL.revokeObjectURL(blobUrl);
+    };
+
+    iframe.onload = () => {
+      try {
+        const win = iframe.contentWindow;
+        if (!win) {
+          cleanup();
+          triggerBlobDownload(htmlBlob, `${safeTitle}.html`);
+          return;
+        }
+        win.onafterprint = cleanup;
+        win.focus();
+        win.print();
+        window.setTimeout(cleanup, 60000);
+      } catch {
+        cleanup();
+        triggerBlobDownload(htmlBlob, `${safeTitle}.html`);
+      }
+    };
+    iframe.onerror = () => {
+      cleanup();
+      triggerBlobDownload(htmlBlob, `${safeTitle}.html`);
+    };
+    iframe.src = blobUrl;
+    document.body.appendChild(iframe);
+    return;
+  }
+
+  const blob = await response.blob();
+  triggerBlobDownload(blob, `${safeTitle}.${report.format === "EXCEL" ? "csv" : "html"}`);
 }

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import Icon from "../components/Icon";
-import { Intro, PageFooter } from "../components/Shared";
+import { Intro } from "../components/Shared";
+import { useLanguage } from "../i18n/LanguageContext";
 import { getExperiments } from "../services/experiments";
 import { getPlotReadingHistory, getSiteLatestReadings } from "../services/readings";
+import { evaluateAndSaveSqi, getSqiOverview, updateSqiWeights } from "../services/sqi";
 import {
   SQI_SCALES,
   aggregateGardenSqi,
@@ -11,6 +13,7 @@ import {
   computeExperimentTreatmentComparison,
   evaluatePlotSqi,
 } from "../utils/sqi";
+import "../styles/collab.css";
 import "../styles/soil-health.css";
 
 const UUID_PATTERN = /^[\da-f-]{36}$/i;
@@ -94,7 +97,7 @@ function ScoreRing({ score, tone = "good", size = "large" }) {
   );
 }
 
-function ScoreHistory({ period, onPeriodChange, liveSeries }) {
+function ScoreHistory({ period, onPeriodChange, liveSeries, tx }) {
   const liveSvg = buildSvgHistory(liveSeries, period);
   const data = liveSvg || DEMO_HISTORY[period];
   const isLive = Boolean(liveSvg);
@@ -102,10 +105,7 @@ function ScoreHistory({ period, onPeriodChange, liveSeries }) {
   return (
     <section className="panel sqi-history-panel">
       <div className="sqi-panel-heading">
-        <div>
-          <span className="sqi-eyebrow">SOIL HEALTH TREND</span>
-          <h3>Score history</h3>
-        </div>
+        <h3>{tx("Lịch sử điểm SQI", "Score history")}</h3>
         <div className="sqi-period-filters">
           {PERIOD_OPTIONS.map((item) => (
             <button
@@ -114,17 +114,17 @@ function ScoreHistory({ period, onPeriodChange, liveSeries }) {
               className={period === item.key ? "active" : ""}
               onClick={() => onPeriodChange(item.key)}
             >
-              {item.key}
+              {item.key === "24 hours" ? tx("24 giờ", "24h") : item.key === "7 days" ? tx("7 ngày", "7d") : tx("30 ngày", "30d")}
             </button>
           ))}
         </div>
       </div>
       <div className="sqi-history-summary">
         <strong>{data.score}</strong>
-        <span>{isLive ? "Live SQI" : "Sample SQI"}</span>
+        <span>{isLive ? tx("Trực tiếp", "Live") : tx("Mẫu", "Sample")}</span>
         <b>
           <Icon name="chart" size={14} />
-          {data.change} <small>over {period}</small>
+          {data.change}
         </b>
       </div>
       <div className="sqi-chart-wrap">
@@ -155,8 +155,8 @@ function ScoreHistory({ period, onPeriodChange, liveSeries }) {
         {data.labels.map((label, idx) => <span key={`${label}-${idx}`}>{label}</span>)}
       </div>
       <div className="sqi-history-legend">
-        <span><i />SQI score</span>
-        <span><i />Target score ≥ 70</span>
+        <span><i />{tx("Điểm SQI", "SQI score")}</span>
+        <span><i />{tx("Mục tiêu ≥ 70", "Target score ≥ 70")}</span>
       </div>
     </section>
   );
@@ -164,10 +164,17 @@ function ScoreHistory({ period, onPeriodChange, liveSeries }) {
 
 export default function SoilHealth() {
   const { gardenId } = useParams();
+  const { t, tx } = useLanguage();
   const [period, setPeriod] = useState("24 hours");
   const [selectedPlotId, setSelectedPlotId] = useState("ALL");
   const [siteReadings, setSiteReadings] = useState([]);
   const [historySeries, setHistorySeries] = useState([]);
+  const [sqiOverview, setSqiOverview] = useState(null);
+  const [weightsDraft, setWeightsDraft] = useState(null);
+  const [editingWeights, setEditingWeights] = useState(false);
+  const [savingSqi, setSavingSqi] = useState(false);
+  const [sqiNotice, setSqiNotice] = useState("");
+  const [sqiError, setSqiError] = useState("");
   const [experiments, setExperiments] = useState([]);
   const [selectedExpId, setSelectedExpId] = useState("");
 
@@ -235,12 +242,43 @@ export default function SoilHealth() {
     return () => clearInterval(timer);
   }, [siteId, loadLatest]);
 
+  const loadSqiBackend = useCallback(async () => {
+    if (!siteId) return;
+    const hours = PERIOD_OPTIONS.find((p) => p.key === period)?.hours || 24;
+    try {
+      const ov = await getSqiOverview(siteId, { plotId: selectedPlotId, hours });
+      setSqiOverview(ov);
+      if (ov?.indicators?.length) {
+        const w = {};
+        for (const ind of ov.indicators) w[ind.code] = ind.weightPct;
+        setWeightsDraft((prev) => (editingWeights ? prev : w));
+      }
+    } catch {
+      /* fallback to live readings if sqi endpoint unavailable */
+    }
+  }, [siteId, selectedPlotId, period, editingWeights]);
+
+  useEffect(() => {
+    void loadSqiBackend();
+  }, [loadSqiBackend]);
+
+  const weightsMap = useMemo(() => {
+    if (!sqiOverview?.indicators?.length) return null;
+    const map = {};
+    for (const ind of sqiOverview.indicators) map[ind.code] = ind.weightPct;
+    return map;
+  }, [sqiOverview]);
+
+  const mergedLabCarbonByPlot = useMemo(() => {
+    return { ...(sqiOverview?.labOrganicCarbonByPlot || {}), ...labCarbonByPlot };
+  }, [sqiOverview, labCarbonByPlot]);
+
   const plotEvaluations = useMemo(() => {
     return siteReadings.map((plot) => ({
       ...plot,
-      evaluation: evaluatePlotSqi(plot.readings, labCarbonByPlot[plot.plotId]),
+      evaluation: evaluatePlotSqi(plot.readings, mergedLabCarbonByPlot[plot.plotId], weightsMap),
     }));
-  }, [siteReadings, labCarbonByPlot]);
+  }, [siteReadings, mergedLabCarbonByPlot, weightsMap]);
 
   const hasAnyLivePlot = plotEvaluations.some((p) => p.evaluation.score != null);
   const selectedPlotEntry = selectedPlotId === "ALL"
@@ -270,14 +308,14 @@ export default function SoilHealth() {
         for (const res of responses) {
           map[res.sensorType] = res.points || [];
         }
-        setHistorySeries(buildSqiHistoryFromReadings(map, labCarbonByPlot[historyTargetPlotId]));
+        setHistorySeries(buildSqiHistoryFromReadings(map, mergedLabCarbonByPlot[historyTargetPlotId], weightsMap));
       })
       .catch(() => {
         if (active) setHistorySeries([]);
       });
 
     return () => { active = false; };
-  }, [historyTargetPlotId, period, labCarbonByPlot]);
+  }, [historyTargetPlotId, period, mergedLabCarbonByPlot, weightsMap]);
 
   const activeEvaluation = useMemo(() => {
     if (selectedPlotEntry) return selectedPlotEntry.evaluation;
@@ -327,54 +365,114 @@ export default function SoilHealth() {
     }
   }
 
-  const liveSvgHistory = buildSvgHistory(historySeries, period);
+  async function handleSaveSqiSnapshot() {
+    if (!siteId) return;
+    setSavingSqi(true);
+    setSqiNotice("");
+    setSqiError("");
+    try {
+      const saved = await evaluateAndSaveSqi(siteId);
+      setSqiNotice(
+        tx(
+          `Đã tính và lưu điểm SQI cho ${saved.length} ô đất vào cơ sở dữ liệu.`,
+          `Computed and saved SQI snapshots for ${saved.length} plots.`
+        )
+      );
+      await loadSqiBackend();
+    } catch (err) {
+      setSqiError(err.message || tx("Không thể lưu điểm SQI.", "Could not save SQI snapshot."));
+    } finally {
+      setSavingSqi(false);
+    }
+  }
+
+  async function handleSaveWeights() {
+    if (!siteId || !weightsDraft) return;
+    setSavingSqi(true);
+    setSqiNotice("");
+    setSqiError("");
+    try {
+      await updateSqiWeights(siteId, weightsDraft);
+      setEditingWeights(false);
+      setSqiNotice(tx("Đã lưu cấu hình trọng số SQI.", "SQI weights saved."));
+      await loadSqiBackend();
+    } catch (err) {
+      setSqiError(err.message || tx("Tổng trọng số phải bằng 100%.", "Total weights must equal 100%."));
+    } finally {
+      setSavingSqi(false);
+    }
+  }
+
+  const persistedHistorySeries = useMemo(() => {
+    const rows = sqiOverview?.scoreHistory || [];
+    if (rows.length < 2) return null;
+    return rows.map((r) => ({ timestamp: r.timestamp, score: Number(r.sqiValue) }));
+  }, [sqiOverview]);
+
+  const effectiveHistorySeries = persistedHistorySeries || historySeries;
+  const liveSvgHistory = buildSvgHistory(effectiveHistorySeries, period);
   const scoreDelta = liveSvgHistory ? liveSvgHistory.change : "+6";
+
+  const scaleLabel = (key, fallback) => ({
+    NEEDS_ATTENTION: tx("Cần chú ý", "Needs attention"),
+    FAIR: tx("Trung bình", "Fair"),
+    GOOD: tx("Tốt", "Good"),
+    EXCELLENT: tx("Rất tốt", "Excellent"),
+    NONE: tx("Chưa có dữ liệu", "Awaiting data"),
+  }[key] || fallback);
+
+  const indicatorLabel = (code, fallback) => ({
+    PH: tx("Độ pH đất", "Soil pH"),
+    MOISTURE: tx("Độ ẩm đất", "Soil moisture"),
+    ORGANIC_CARBON: tx("Carbon hữu cơ", "Organic carbon"),
+    NPK: tx("N · P · K dễ tiêu", "Available N · P · K"),
+    EC: tx("Độ dẫn điện (EC)", "Electrical conductivity"),
+  }[code] || fallback);
 
   return (
     <div className="soil-health-page">
-      <Intro
-        title="Soil health"
-        subtitle={`SQI overview and soil indicators for ${selectedPlotEntry ? `${gardenName} · ${selectedPlotEntry.plotName}` : gardenName}.`}
-        right={isLiveView ? `Live SQI · ${activeEvaluation.availableCount}/${activeEvaluation.totalCount} indicators` : "Sample preview · Connect an active sensor"}
-      />
+      <Intro right={isLiveView ? `${activeEvaluation.availableCount}/${activeEvaluation.totalCount}` : null} />
 
       <div className="sqi-page-heading">
-        <div>
-          <span className="sqi-eyebrow">SOIL QUALITY INDEX</span>
-          <h2>Soil health</h2>
-          <p>
-            {selectedPlotEntry
-              ? `Viewing plot ${selectedPlotEntry.plotName}${selectedPlotEntry.deviceCode ? ` (${selectedPlotEntry.deviceCode})` : " · No active device"}.`
-              : "A weighted view of soil condition across your garden, with per-plot drill-down."}
-          </p>
-        </div>
+        <h2>{selectedPlotEntry ? selectedPlotEntry.plotName : gardenName}</h2>
         <div className="sqi-heading-controls">
           {plotEvaluations.length > 0 && (
             <select
               className="sqi-plot-select"
-              aria-label="Filter SQI by plot"
               value={selectedPlotId}
               onChange={(event) => setSelectedPlotId(event.target.value)}
             >
-              <option value="ALL">All plots (Garden avg)</option>
+              <option value="ALL">{tx("Tất cả ô đất", "All plots")}</option>
               {plotEvaluations.map((plot) => (
                 <option key={plot.plotId} value={plot.plotId}>
-                  {plot.plotName} {plot.evaluation.score != null ? `· SQI ${plot.evaluation.score}` : "(No active sensor)"}
+                  {plot.plotName} {plot.evaluation.score != null ? `· ${plot.evaluation.score}` : ""}
                 </option>
               ))}
             </select>
           )}
+          {siteId && (
+            <button
+              type="button"
+              className="collab-btn collab-btn-primary"
+              disabled={savingSqi}
+              onClick={handleSaveSqiSnapshot}
+            >
+              {savingSqi ? tx("Đang lưu...", "Saving...") : tx("Tính & Lưu SQI", "Compute & Save SQI")}
+            </button>
+          )}
           <Link className="sqi-back-link" to={siteId ? `/garden/${siteId}/dashboard` : "/overview"}>
-            <Icon name="grid" size={15} /> Garden dashboard
+            <Icon name="grid" size={15} /> {t("nav.dashboard")}
           </Link>
         </div>
       </div>
 
+      {sqiNotice && <div className="collab-notice">{sqiNotice}</div>}
+      {sqiError && <div className="collab-notice collab-notice-error">{sqiError}</div>}
+
       {selectedPlotId === "ALL" && plotEvaluations.length > 0 && (
-        <section className="sqi-plot-strip" aria-label="Per-plot SQI overview">
+        <section className="sqi-plot-strip">
           {plotEvaluations.map((plot) => {
             const app = (selectedExperiment?.applications || []).find((a) => a.plotId === plot.plotId);
-            const treatmentLabel = app ? `${app.treatmentCode} · ${app.treatmentName}` : "Unassigned";
             return (
               <button
                 type="button"
@@ -384,15 +482,11 @@ export default function SoilHealth() {
               >
                 <div className="sqi-plot-card-top">
                   <strong>{plot.plotName}</strong>
-                  <span className="sqi-plot-pill">{treatmentLabel}</span>
+                  {app && <span className="sqi-plot-pill">{app.treatmentCode}</span>}
                 </div>
                 <div className="sqi-plot-card-score">
                   <b>{plot.evaluation.score ?? "—"}</b>
-                  <small>/ 100 · {plot.evaluation.classification.label}</small>
-                </div>
-                <div className="sqi-plot-card-meta">
-                  <span>{plot.deviceCode ? `${plot.deviceCode} · ${plot.deviceStatus}` : "No device assigned"}</span>
-                  <em>Inspect →</em>
+                  <small>/ 100</small>
                 </div>
               </button>
             );
@@ -403,26 +497,17 @@ export default function SoilHealth() {
       <div className="sqi-overview-grid">
         <section className="panel sqi-score-panel">
           <div className="sqi-panel-heading">
-            <div>
-              <span className="sqi-eyebrow">OVERALL SCORE</span>
-              <h3>{selectedPlotEntry ? `${selectedPlotEntry.plotName} soil health` : "Garden soil health"}</h3>
-            </div>
-            <span className={isLiveView ? "sqi-live-tag" : "sqi-demo-tag"}>
-              {isLiveView ? `LIVE · ${activeEvaluation.availableCount}/${activeEvaluation.totalCount}` : "DEMO DATA"}
-            </span>
+            <h3>{tx("Điểm SQI tổng thể", "Overall SQI")}</h3>
           </div>
           <div className="sqi-score-content">
             <ScoreRing score={activeEvaluation.score} tone={activeEvaluation.classification.tone} />
             <div className="sqi-score-description">
               <span className={`sqi-classification tone-${activeEvaluation.classification.tone}`}>
-                <i />{activeEvaluation.classification.label}
+                <i />{scaleLabel(activeEvaluation.classification.key, activeEvaluation.classification.label)}
               </span>
-              <h4>{activeEvaluation.classification.headline}</h4>
-              <p>{activeEvaluation.summaryText}</p>
               {activeEvaluation.score != null && (
                 <div className="sqi-score-delta">
-                  <span><Icon name="chart" size={15} /> {scoreDelta} points</span>
-                  <small>compared with start of {period}</small>
+                  <span><Icon name="chart" size={15} /> {scoreDelta}</span>
                 </div>
               )}
             </div>
@@ -433,7 +518,7 @@ export default function SoilHealth() {
               return (
                 <span key={scale.key} className={selected ? "selected" : ""}>
                   {selected && <i />}
-                  {scale.label} <b>{scale.range}</b>
+                  {scaleLabel(scale.key, scale.label)} <b>{scale.range}</b>
                 </span>
               );
             })}
@@ -442,46 +527,74 @@ export default function SoilHealth() {
 
         <section className="panel sqi-method-panel">
           <div className="sqi-panel-heading">
-            <div>
-              <span className="sqi-eyebrow">HOW TO READ THE SCORE</span>
-              <h3>Weighted soil indicators</h3>
+            <h3>{tx("Trọng số chỉ tiêu", "Indicator weights")}</h3>
+            {siteId && weightsDraft && (
+              <button
+                type="button"
+                className="collab-btn"
+                onClick={() => setEditingWeights((v) => !v)}
+              >
+                {editingWeights ? tx("Hủy", "Cancel") : tx("Chỉnh trọng số", "Edit weights")}
+              </button>
+            )}
+          </div>
+          {editingWeights && weightsDraft ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
+              {activeEvaluation.indicators.map((item) => (
+                <div className="sqi-contribution-row" key={item.code} style={{ alignItems: "center" }}>
+                  <span>{indicatorLabel(item.code, item.label)}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={weightsDraft[item.code] ?? item.weight}
+                    onChange={(e) =>
+                      setWeightsDraft((prev) => ({ ...prev, [item.code]: Number(e.target.value) || 0 }))
+                    }
+                    style={{ width: 68, height: 30, padding: "0 8px", border: "1px solid #d7e4da", borderRadius: 6 }}
+                  />
+                  <span>%</span>
+                  <strong />
+                </div>
+              ))}
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 6 }}>
+                <strong style={{ fontSize: 13, color: Object.values(weightsDraft).reduce((a, b) => a + b, 0) === 100 ? "#2f6c49" : "#b5322b" }}>
+                  {tx("Tổng:", "Total:")} {Object.values(weightsDraft).reduce((a, b) => a + b, 0)}%
+                </strong>
+                <button
+                  type="button"
+                  className="collab-btn collab-btn-primary"
+                  disabled={savingSqi || Object.values(weightsDraft).reduce((a, b) => a + b, 0) !== 100}
+                  onClick={handleSaveWeights}
+                >
+                  {tx("Lưu trọng số", "Save weights")}
+                </button>
+              </div>
             </div>
-            <span className="sqi-method-icon"><Icon name="info" size={17} /></span>
-          </div>
-          <p className="sqi-method-intro">
-            Each indicator is normalized to a 0–100 score, then combined by weight. Missing lab indicators are excluded and remaining weights are renormalized to 100%.
-          </p>
-          <div className="sqi-equation">
-            <span>Indicator score</span><b>×</b><span>Weight</span><b>=</b><strong>Contribution</strong>
-          </div>
-          {activeEvaluation.indicators.map((item) => (
-            <div className="sqi-contribution-row" key={item.code}>
-              <span>{item.label}</span>
-              <b>{item.score ?? "—"}</b>
-              <span>× {item.score != null ? `${item.effectiveWeight}%` : `${item.weight}% (n/a)`}</span>
-              <strong>{item.score != null ? item.contribution.toFixed(1) : "—"}</strong>
-            </div>
-          ))}
-          <div className="sqi-contribution-total">
-            <span>Weighted SQI</span>
-            <strong>
-              {activeEvaluation.exactScore != null ? activeEvaluation.exactScore.toFixed(1) : "—"}{" "}
-              {activeEvaluation.score != null && <small>→ {activeEvaluation.score}</small>}
-            </strong>
-          </div>
+          ) : (
+            <>
+              {activeEvaluation.indicators.map((item) => (
+                <div className="sqi-contribution-row" key={item.code}>
+                  <span>{indicatorLabel(item.code, item.label)}</span>
+                  <b>{item.score ?? "—"}</b>
+                  <span>× {item.score != null ? `${item.effectiveWeight}%` : `${item.weight}%`}</span>
+                  <strong>{item.score != null ? item.contribution.toFixed(1) : "—"}</strong>
+                </div>
+              ))}
+              <div className="sqi-contribution-total">
+                <span>SQI</span>
+                <strong>{activeEvaluation.score ?? "—"}</strong>
+              </div>
+            </>
+          )}
         </section>
       </div>
 
       <div className="sqi-content-grid">
         <section className="panel sqi-indicators-panel">
           <div className="sqi-panel-heading">
-            <div>
-              <span className="sqi-eyebrow">INDICATOR BREAKDOWN</span>
-              <h3>What contributes to your score</h3>
-            </div>
-            <span className="sqi-indicator-count">
-              {activeEvaluation.availableCount}/{activeEvaluation.totalCount} active
-            </span>
+            <h3>{tx("Chi tiết chỉ tiêu", "Indicators")}</h3>
+            <span className="sqi-indicator-count">{activeEvaluation.availableCount}/{activeEvaluation.totalCount}</span>
           </div>
           <div className="sqi-indicator-list">
             {activeEvaluation.indicators.map((item) => (
@@ -491,27 +604,16 @@ export default function SoilHealth() {
                 </span>
                 <div className="sqi-indicator-main">
                   <div className="sqi-indicator-title">
-                    <strong>{item.label}</strong>
-                    <span>
-                      Weight <b>{item.score != null ? `${item.effectiveWeight}%` : `${item.weight}%`}</b>
-                      {" · "}
-                      {item.source === "LAB" ? "Lab" : item.source === "MISSING" ? "No data" : "IoT"}
-                    </span>
+                    <strong>{indicatorLabel(item.code, item.label)}</strong>
+                    <span>{item.score != null ? `${item.effectiveWeight}%` : `${item.weight}%`}</span>
                   </div>
                   <div className="sqi-indicator-track">
                     <i className={`tone-${item.tone}`} style={{ width: `${item.score ?? 0}%` }} />
-                  </div>
-                  <div className="sqi-indicator-foot">
-                    <span>{item.quality === "SUSPECT" ? "Suspect reading · check sensor" : item.range}</span>
-                    <span>Contribution {item.score != null ? `${item.contribution.toFixed(1)} pts` : "—"}</span>
                   </div>
                 </div>
                 <div className="sqi-indicator-value">
                   <strong>{item.value}</strong>
                   <small>{item.unit}</small>
-                  <span className="sqi-indicator-score">
-                    {item.score ?? "—"}<small>/100</small>
-                  </span>
                 </div>
               </article>
             ))}
@@ -520,8 +622,7 @@ export default function SoilHealth() {
           {selectedPlotEntry && (
             <div className="sqi-lab-inline">
               <label htmlFor="sqi-lab-carbon">
-                <strong>Lab Organic Carbon (%)</strong>
-                <span>Optional lab sample for {selectedPlotEntry.plotName} to complete 5/5 indicators</span>
+                <strong>{tx("Carbon hữu cơ Lab (%)", "Lab Organic Carbon (%)")}</strong>
               </label>
               <input
                 id="sqi-lab-carbon"
@@ -529,40 +630,28 @@ export default function SoilHealth() {
                 step="0.1"
                 min="0"
                 max="15"
-                placeholder="e.g. 2.4"
+                placeholder="2.4"
                 value={labCarbonByPlot[selectedPlotEntry.plotId] ?? ""}
                 onChange={(event) => updatePlotLabCarbon(selectedPlotEntry.plotId, event.target.value)}
               />
             </div>
           )}
-
-          <p className="sqi-note">
-            <Icon name="info" size={14} /> Scores are normalized from optimal and warning thresholds (pH 25%, Moisture 20%, Organic Carbon 20%, NPK 20%, EC 15%).
-          </p>
         </section>
 
-        <ScoreHistory period={period} onPeriodChange={setPeriod} liveSeries={historySeries} />
+        <ScoreHistory period={period} onPeriodChange={setPeriod} liveSeries={effectiveHistorySeries} tx={tx} />
       </div>
 
       <section className="panel sqi-treatment-panel">
         <div className="sqi-panel-heading">
-          <div>
-            <span className="sqi-eyebrow">EXPERIMENT COMPARISON</span>
-            <h3>SQI by treatment</h3>
-            <p>
-              {selectedExperiment
-                ? `${selectedExperiment.name} · ${selectedExperiment.cropSeason}${currentGrowthStage ? ` · Stage: ${currentGrowthStage.stageName}` : ""}`
-                : "Compare the average soil health score across treatment groups assigned to your plots."}
-            </p>
-          </div>
+          <h3>{tx("SQI theo nghiệm thức", "SQI by treatment")}</h3>
           <div className="sqi-treatment-actions">
             {siteId && (
               <Link className="sqi-assign-toggle" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }} to={`/garden/${siteId}/experiments`}>
-                Manage experiment →
+                {t("nav.experiments")} →
               </Link>
             )}
             {experiments.length > 0 && (
-              <select aria-label="Select experiment" value={selectedExpId} onChange={(event) => setSelectedExpId(event.target.value)}>
+              <select value={selectedExpId} onChange={(event) => setSelectedExpId(event.target.value)}>
                 {experiments.map((exp) => (
                   <option key={exp.experimentId} value={exp.experimentId}>
                     {exp.name} · {exp.cropSeason}
@@ -577,54 +666,16 @@ export default function SoilHealth() {
           {treatmentResults.map((item) => (
             <article className={`sqi-treatment-item treatment-${item.tone}`} key={item.id}>
               <div className="sqi-treatment-top">
-                <div>
-                  <strong>{item.name}</strong>
-                  <span>{item.subtitle} · {item.plots} {item.plots === 1 ? "plot" : "plots"}</span>
-                </div>
+                <div><strong>{item.name}</strong></div>
                 <b>{item.score ?? "—"}<small>/100</small></b>
               </div>
               <div className="sqi-treatment-track">
                 <i style={{ width: `${item.score ?? 0}%` }} />
               </div>
-              <div className="sqi-treatment-foot">
-                <span>
-                  {item.score != null
-                    ? `${item.activePlots} active · ${item.score >= 85 ? "Excellent" : item.score >= 70 ? "Good" : item.score >= 50 ? "Fair" : "Needs attention"}`
-                    : "No active plots"}
-                </span>
-                <strong>{item.delta}</strong>
-              </div>
             </article>
           ))}
         </div>
-
-        <div className="sqi-treatment-insight">
-          <span><Icon name="sprout" size={17} /></span>
-          <p>
-            {bestTreatment ? (
-              <>
-                <strong>{bestTreatment.name} has the highest average SQI ({bestTreatment.score}/100).</strong>{" "}
-                {bestTreatment.isControl
-                  ? "Assign plots to Compost or Biochar treatments in Experiments to compare improvement against Control."
-                  : `Currently ${bestTreatment.delta === "—" ? "leading" : `${bestTreatment.delta} points vs Control`}${selectedExperiment ? ` in ${selectedExperiment.cropSeason}` : ""}.`}
-              </>
-            ) : (
-              <>Create an experiment, add treatments and assign plots with active sensors to compare soil health outcomes.</>
-            )}
-          </p>
-          <small>{hasLiveExperimentTreatments ? "Live comparison" : "Illustrative comparison"}</small>
-        </div>
       </section>
-
-      {!isLiveView && (
-        <div className="sqi-demo-notice">
-          <Icon name="info" size={15} />
-          <span>
-            <strong>Preview mode:</strong> no active IoT sensor readings were found for this garden yet. Activate a device in Sensor Monitoring and assign it to a plot in Garden Map to switch to live SQI.
-          </span>
-        </div>
-      )}
-      <PageFooter />
     </div>
   );
 }

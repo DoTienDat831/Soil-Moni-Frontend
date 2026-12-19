@@ -1,6 +1,7 @@
 const TOKEN_KEY = "soilMonitorAccessToken";
 const USER_KEY = "soilMonitorUser";
-const API_BASE = "/api";
+const API_ORIGIN = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
+const API_BASE = `${API_ORIGIN}/api`;
 
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, {
@@ -14,6 +15,26 @@ async function request(path, options = {}) {
 
 export function getAccessToken() {
   return sessionStorage.getItem(TOKEN_KEY);
+}
+
+export function hasValidSession() {
+  const token = getAccessToken();
+  if (!token) return false;
+  const parts = token.split(".");
+  if (parts.length !== 3) return false;
+  try {
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+    const payload = JSON.parse(atob(padded));
+    if (typeof payload?.exp === "number" && payload.exp * 1000 <= Date.now()) {
+      clearAuth();
+      return false;
+    }
+    return true;
+  } catch {
+    clearAuth();
+    return false;
+  }
 }
 
 export function saveAuth(accessToken, user) {
